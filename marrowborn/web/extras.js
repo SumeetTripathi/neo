@@ -15,7 +15,7 @@ var store={
 var listen=function(name,fn){if(typeof MB.on!=='function')return false;try{MB.on(name,function(d){try{fn(d||{})}catch(e){console.warn('extras: '+name,e)}});return true}catch(e){return false}};
 var api=function(){return MB.api||{}};
 // multiplayer (MB.mp, game.js): records, the story and the pause hint are for the single-player run only
-var inMp=function(){return !!(MB.mp&&MB.mp.on)};
+var inMp=function(){return !!(MB.mp&&(MB.mp.on||MB.mp.susp))};
 var guard=function(label,fn){try{fn()}catch(e){try{console.warn('extras: '+label+' is off',e)}catch(_){}}};
 var num=function(v,d){v=+v;return isFinite(v)?v:(d||0)};
 var clamp=function(v,a,b){return Math.max(a,Math.min(b,v))};
@@ -84,7 +84,14 @@ function applyLayout(){
   try{phoneLand=matchMedia('(orientation:landscape) and (pointer:coarse) and (max-height:600px)').matches}catch(e){}
   // upright, the stick and the buttons share one row: do not let a large size push them off a narrow screen
   // (the button grid is 216 px wide at size 1, 192 px on screens up to 420 px wide: see .touch .acts in index.html)
-  if(!phoneLand){var vw=root.clientWidth||innerWidth||1000,room=vw-32,narrow=vw<=420;while(k>.8&&(narrow?192:216)*k+120*Math.max(1,k)+(narrow?12:16)>room)k-=.05}
+  // (round 17) the ring of the stick follows the size setting first (--mb-pad): above 100% it takes its size and the buttons take what the row has left, never under nine tenths of their plain size;
+  // only when even that does not fit does the ring give way. (Before, both were held to one factor, and on a 360 px screen a larger setting changed nothing at all.)
+  var kr=Math.max(1,k);
+  if(!phoneLand){var vw=root.clientWidth||innerWidth||1000,room=vw-32,narrow=vw<=420,base=narrow?192:216,gap=narrow?12:16;
+    if(base*k+120*kr+gap>room){
+      if(k>1){k=Math.floor(clamp((room-gap-120*kr)/base,.9,k)*100)/100;if(base*k+120*kr+gap>room)kr=Math.floor(Math.max(1,(room-gap-base*k)/120)*100)/100}
+      while(k>.8&&base*k+120*kr+gap>room)k-=.05}}
+  root.style.setProperty('--mb-pad',(Math.round(kr*100)/100).toFixed(2));
   root.style.setProperty('--mb-btn',(Math.round(Math.max(.8,k)*100)/100).toFixed(2));
   root.classList.toggle('mb-left',!!s.left);
   // the interface scale (0.8 to 1.5): the page reads --mb-ui
@@ -555,7 +562,9 @@ guard('thread',function(){
   function watch(){try{if(cur&&!box.hidden&&nowRc&&MB.P&&typeof MB.screenOf==='function'){var s=MB.screenOf(MB.P.x,MB.P.y,58);if(s){var hw=Math.max(14,(s.y-s.top)*.42);if(lap(nowRc,[s.x-hw,s.top-4,s.x+hw,s.y+hw*.5],12))place()}}}catch(e){}
     if(cur)requestAnimationFrame(watch);else watching=false}
   var watching=false;
-  function show(t,force){if(!t)return false;if(!force&&seen.indexOf(t.floor)>=0)return false;if(seen.indexOf(t.floor)<0){seen.push(t.floor);store.set('thread',seen)}
+  // (round 17) in co-op every hero of the party is told the piece on its own page, once per session (seenMp: kept apart from what the single climb has heard, and not stored); not in versus
+  var seenMp=[];function inVs(){try{return !!(MB.mp&&MB.mp.on&&MB.mp.vs)}catch(e){return false}}
+  function show(t,force){if(!t)return false;var L=inMp()?seenMp:seen;if(!force&&L.indexOf(t.floor)>=0)return false;if(L.indexOf(t.floor)<0){L.push(t.floor);if(L===seen)store.set('thread',seen)}
     cur=t;idx=0;left=HOLD+1.2;wait=force?0:4;top.textContent='Floor '+t.floor+' · '+t.title;put();if(!wait)up();return true}
   function up(){lastT=Date.now();box.hidden=false;upNow=null;place();void box.offsetWidth;box.classList.add('on');if(!watching){watching=true;requestAnimationFrame(watch)}}
   skip.addEventListener('pointerdown',function(e){e.stopPropagation();e.preventDefault();blip();end()});
@@ -563,14 +572,15 @@ guard('thread',function(){
   // the lines move on only while the fight is in view; a screen over the arena holds them
   setInterval(function(){try{
     if(!cur)return;var s=MB.S,now=Date.now(),dt=clamp((now-lastT)/1000,0,.5);lastT=now;
-    if(s.mode==='title'||s.mode==='dead'||inMp()||MB.aside||MB.tutorial){end();return}
+    if(s.mode==='title'||s.mode==='dead'||inVs()||MB.aside||MB.tutorial){end();return}
     var playing=s.mode==='play'&&!s.paused&&(!layer||layer.hidden);if(!playing)return;
     if(wait>0){wait-=dt;if(wait<=0)up();return}
     place();
     left-=dt;if(left>0)return;
     if(idx<cur.lines.length-1){idx++;left=HOLD;put()}else end();
   }catch(e){}},200);
-  listen('floor',function(d){if(inMp())return;lastT=Date.now();show(threadFor(d.floor))});
+  listen('floor',function(d){if(inVs())return;lastT=Date.now();show(threadFor(d.floor))});
+  listen('mp',function(d){seenMp=[];end()});
   // a new skeleton, or a new class, hears it from the start
   listen('classpicked',function(d){if(inMp())return;seen=[];store.set('thread',seen)});
   listen('title',end);listen('death',end);

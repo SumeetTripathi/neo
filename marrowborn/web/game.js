@@ -197,7 +197,9 @@ const noAlts=()=>[0,0,0,0,0,0,0,0,0,0];
 const altIn=v=>Array.isArray(v)&&v.length===10&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=3)?v.slice():noAlts();
 const altAt=(si,j)=>SKLV[si]+ALTLV[j];                                   // the floor on which alteration j (0-2) of skill si opens
 const altOpen=(si,j,lv=S.level)=>lv+1>=altAt(si,j);
-const altOf=si=>{if(VS||!(si>=0&&si<10)||!S.md||!S.cls||S.level<8)return null;const j=S.md[si];return j>0&&altOpen(si,j-1)?ALT[SKALT[S.cls][si][j-1]]:null};
+// (round 17) in versus both fighters may alter their skills too (chosen on the waiting screen of the match); the three that leave a setup tag stay out of a duel: there is no monster to mark
+const altDuel=A=>!VS||!A.sets;
+const altOf=si=>{if(!(si>=0&&si<10)||!S.md||!S.cls||S.level<8)return null;const j=S.md[si],A=j>0&&altOpen(si,j-1)?ALT[SKALT[S.cls][si][j-1]]:null;return A&&altDuel(A)?A:null};
 const ALTROW=new Map();
 /* ---------- the apex tier: above the class and its upgrade, chosen once after floor 100 (S.apex: one of the ten ids of APEX) ---------- */
 // Ten paths on two sides. Side 'dominion' (you command others): pets and familiars hold DOMHOLD of the mana they held, thralls and wolves hit DOMSUM times as hard, pets, familiars and trophies DOMPET times.
@@ -2391,13 +2393,15 @@ const skInfo=si=>{const c=S.cls,d=skD(c,si),A=altOf(si);return si<10&&!A?CLASSES
 // alterations may be changed between floors: on a reward screen, and at the start of a floor until the first blow of mine has landed
 const altFree=()=>S.mode!=='play'&&S.mode!=='clear'||ST.dmgDealt===(S.dd0||0)&&!P.cdS.some(v=>v>0);
 // MB.alterations(si) -> the three of a class skill: [{id, name, text, sets, floor, open, active}] ; MB.setAlteration(si, j) (j 0: as taught, 1-3) -> true when it was set
-function altList(si){const c=S.cls;if(!c||!(si>=0&&si<10))return[];return[0,1,2].map(j=>{const A=ALT[SKALT[c][si][j]];return{id:A.id,name:A.name,text:A.text,sets:A.sets||null,floor:altAt(si,j),open:altOpen(si,j),active:S.md[si]===j+1&&altOpen(si,j)}})}
-function altSet(si,j){if(!S.cls||VS||!(si>=0&&si<10)||!(j>=0&&j<=3)||j&&!altOpen(si,j-1)||!altFree()||si>=known())return false;S.md[si]=j;if(P)syncSkills();emit('alteration',{skill:si,id:SKILLS[S.cls][si][0],alt:j?ALT[SKALT[S.cls][si][j-1]].id:''});if(S.mode==='play'||S.mode==='clear')save(S.level);return true}
+function altList(si){const c=S.cls;if(!c||!(si>=0&&si<10))return[];return[0,1,2].map(j=>{const A=ALT[SKALT[c][si][j]];return{id:A.id,name:A.name,text:A.text,sets:A.sets||null,floor:altAt(si,j),open:altOpen(si,j)&&altDuel(A),duel:altDuel(A),active:S.md[si]===j+1&&altOpen(si,j)&&altDuel(A)}})}
+function altSet(si,j){if(!S.cls||!(si>=0&&si<10)||!(j>=0&&j<=3)||j&&!altOpen(si,j-1)||!altFree()||si>=known())return false;
+  if(VS){if(VS.phase!=='pick'||j&&!altDuel(ALT[SKALT[S.cls][si][j-1]]))return false;S.md[si]=j;VP.pick.md=S.md.slice();pref('vs.pick',JSON.stringify(VP.pick));if(P)syncSkills();emit('alteration',{skill:si,id:SKILLS[S.cls][si][0],alt:j?ALT[SKALT[S.cls][si][j-1]].id:''});return true}
+  S.md[si]=j;if(P)syncSkills();emit('alteration',{skill:si,id:SKILLS[S.cls][si][0],alt:j?ALT[SKALT[S.cls][si][j-1]].id:''});if(S.mode==='play'||S.mode==='clear')save(S.level);return true}
 function altScreen(si,back){
   const c=S.cls,d=skBase(c,si),L=altList(si),free=altFree(),cur=S.md[si],again=()=>altScreen(si,back);
   show({wide:true,cls:'altPanel',kick:'Alterations · '+d[1],title:cur&&L[cur-1].open?L[cur-1].name+' '+d[1]:d[1],body:d[3]+' One alteration can be active on a skill. Each is a trade, and none is owed.'+(free?'':' They can be changed between floors: after a floor is cleared, or at the start of the next before your first blow lands.'),
     cards:[{title:'As taught',sub:!cur||!L[cur-1].open?'Active':'',col:!cur||!L[cur-1].open?'#7fd66b':'',cls:'altCard',data:{alt:''},body:'No alteration. Cooldown: '+d[2]+' seconds. Mana: '+skCostOf(d[6])+'.',fn:()=>{altSet(si,0);again()}},
-      ...L.map((a,j)=>({title:a.name,sub:a.active?'Active':a.open?'Open':'Opens on floor '+a.floor,col:a.active?'#7fd66b':a.open?'':'#958ea3',cls:'altCard'+(a.open?'':' shut'),data:{alt:a.id},body:a.text,fn:()=>{altSet(si,j+1);again()}}))],
+      ...L.map((a,j)=>({title:a.name,sub:a.active?'Active':a.open?'Open':!a.duel?'Not in a duel':'Opens on floor '+a.floor,col:a.active?'#7fd66b':a.open?'':'#958ea3',cls:'altCard'+(a.open?'':' shut'),data:{alt:a.id},body:a.text,fn:()=>{altSet(si,j+1);again()}}))],
     btns:[['Back',back]]});
 }
 // the floors behind have opened alterations: a note at the start of the floor, and the first time a screen that says what they are
@@ -3088,10 +3092,17 @@ function weapon(sw){
 // and the 960 x 600 arena is drawn into it at one scale, centred, with bars where the shape differs. V2 is that transform; clicks are mapped back through it.
 // (While the 3D renderer draws, the canvas is the renderer's: nothing here touches its size.)
 const V2={k:DPR,ox:0,oy:0,bw:W*DPR,bh:H*DPR};
+// (round 17) versus on a phone held sideways: the part of the floor a fighter can stand on is drawn between the stick and the action buttons (V2S.l..V2S.r, shares of the canvas's width), so nobody in a far corner lies under them.
+// Measured twice a second; outside versus, or with no touch controls at the sides, it is the whole width.
+const V2S={at:-1e9,l:0,r:1};
+function v2Safe(){const now=performance.now();if(now-V2S.at<500)return V2S;V2S.at=now;V2S.l=0;V2S.r=1;if(!VS)return V2S;const r=cv.getBoundingClientRect();if(!r.width||r.width<=r.height)return V2S;
+  for(const e of[$('pad'),document.querySelector('.acts'),$('mbLock')]){if(!e||e.hidden)continue;const q=e.getBoundingClientRect();if(q.width<8||q.height<8||q.bottom<r.top+r.height*.4)continue;const cs=getComputedStyle(e);if(cs.visibility==='hidden'||cs.display==='none')continue;
+    if((q.left+q.right)/2<r.left+r.width/2)V2S.l=Math.max(V2S.l,Math.min(.4,(q.right-r.left)/r.width+.012));else V2S.r=Math.min(V2S.r,Math.max(.6,(q.left-r.left)/r.width-.012))}
+  return V2S}
 function fit2d(){
   const d=Math.min(3,window.devicePixelRatio||1)*Math.max(.5,Math.min(1,+SET.res||1)),bw=Math.max(2,Math.round((cv.clientWidth||W)*d)),bh=Math.max(2,Math.round((cv.clientHeight||H)*d));
   if(Math.abs(cv.width-bw)>1||Math.abs(cv.height-bh)>1){cv.width=bw;cv.height=bh}
-  V2.bw=cv.width;V2.bh=cv.height;V2.k=Math.min(V2.bw/W,V2.bh/H);V2.ox=(V2.bw-W*V2.k)/2;V2.oy=(V2.bh-H*V2.k)/2;
+  V2.bw=cv.width;V2.bh=cv.height;{const s=v2Safe(),uw=(s.r-s.l)*V2.bw,full=s.l<=0&&s.r>=1;V2.k=Math.min(full?V2.bw/W:uw/(W-2*WALL+36),V2.bh/H);V2.ox=s.l*V2.bw+(uw-W*V2.k)/2;V2.oy=(V2.bh-H*V2.k)/2}
   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,V2.bw,V2.bh);
   ctx.setTransform(V2.k,0,0,V2.k,V2.ox,V2.oy);
 }
@@ -3539,11 +3550,12 @@ function proofDef(n){
 // the screen after floor 50 (and after every later floor while no upgrade is held): both upgrades, each with its proof
 function proofChoice(n){
   const c=CLASSES[S.cls];S.mode='reward';
-  show({wide:true,cls:'proofPanel',kick:'Fifty floors. Your class has more to give, and it wants proof.',title:'Choose your path',body:'An upgrade is earned on the Proving Floor: a short floor, alone, with the upgrade already in your hands. Pass and it is yours for the rest of the climb. Fail and nothing is lost: try again, try the other, or leave it for after a later floor.',
+  show({wide:true,cls:'proofPanel',kick:'Fifty floors. Your class has more to give, and it wants proof.',title:'Choose your path',body:'An upgrade is earned on the Proving Floor: a short floor, alone, with the upgrade already in your hands. Pass and it is yours for the rest of the climb. Fail and nothing is lost: try again, try the other, or leave it for after a later floor.'+(MP.on?' Each of you proves it alone: the party waits at the stair, or fights its own.':''),
     cards:c.adv.map(([id,name,sub,text])=>({title:name,sub:sub+' · proof: '+PRF[id].title,body:text+' The proof: '+prfRule(PRF[id]).replace(/^[^.]*\. /,''),data:{proof:id},fn:()=>proofGo(id,n)})),btns:[['Not now',()=>rewardEnd(n)]]});
 }
 function proofGo(id,n){
-  if(MP.on||VS||TU||XF||!S.cls||!CLASSES[S.cls].adv.some(a=>a[0]===id)||S.adv)return false;
+  if(VS||TU||XF||!S.cls||!CLASSES[S.cls].adv.some(a=>a[0]===id)||S.adv)return false;
+  if(MP.on)mpSusp(true);
   const K=PRF[id];XF={kind:'proof',label:'Proof',id,adv:id,n0:n,title:K.title,rule:prfRule(K),tw:null,t:0,dur:K.t,hold:K.how==='outlast',goal:K.how==='stone'||K.how==='outlast'?0:K.n,n:0,unit:K.how==='kills'?'Felled':K.how==='chain'?'Seconds':K.how==='blocks'?'Turned':K.how==='casts'?'Cast':'',state:'run',i:0,of:1,keep:K.how!=='stone'&&K.how!=='kills',lethal:!!K.lethal,bl:K.bl||0,mT:2,cd0:null,L0:S.L}; // L0: the floor that was cleared (the rest of its reward flow reads it)
   S.adv=id;startLevel(S.level);return true;
 }
@@ -3558,7 +3570,7 @@ function proofBegin(){
   for(const m of mons)m.xb=1;X.goal=mons.length;
 }
 function proofOver(win,why){
-  const X=XF,id=X.adv,n=X.n0,row=advRow(id),K=PRF[id];xfDrop();S.mode='reward';allies=[];TSRC=[];if(X.L0)S.L=X.L0;
+  const X=XF,id=X.adv,n=X.n0,row=advRow(id),K=PRF[id];xfDrop();mpSusp(false);S.mode='reward';allies=[];TSRC=[];if(X.L0)S.L=X.L0;
   if(win){S.adv=id;if(id==='beastmaster')petFit();ASD.proofs++;asdSave();chime();haptic([40,60,40,60,140]);emit('aside',{kind:'proof',state:'done',id,time:Math.round(X.time*10)/10});
     return show({soft:true,cls:'proofPanel',kick:K.title+' · the proof is passed',title:row[1],body:row[3]+' It is yours for the rest of the climb.',btns:[['Go on',()=>rewardEnd(n)]]})}
   S.adv=null;emit('aside',{kind:'proof',state:'fail',id,why});
@@ -3596,21 +3608,33 @@ function fisEnter(N,back){
   if(S.paused){S.paused=false;const pb=$('pauseB');if(pb)pb.setAttribute('aria-pressed','false');SND.pause(false)}
   return fisGo(N,S.mode==='title'?'title':'floor',null);
 }
+function fisMake(N,from,lv,back){
+  const pl=fisPlan(N),dur=fisDur(pl.tw);
+  return{kind:'fissure',label:'Fissure',id:N,N,from,lv,back,plan:pl,tw:pl.tw,title:pl.name,rule:'Two packs and their keeper, in '+dur+' seconds. '+XTW.names[pl.tw]+': '+XTW.text[pl.tw],t:0,dur,full:dur,hold:false,goal:0,n:0,unit:'',state:'run',i:0,of:1,elN:lv>=14?1:0,elK:pl.elK,area:pl.land&&lv>=13?themeOf(bandOf(lv+1)):null,L0:S.L};
+}
 function fisGo(N,from,back){
-  const pl=fisPlan(N),lv=from==='title'?titleSaved:S.level,dur=fisDur(pl.tw);
-  XF={kind:'fissure',label:'Fissure',id:N,N,from,lv,back,plan:pl,tw:pl.tw,title:pl.name,rule:'Two packs and their keeper, in '+dur+' seconds. '+XTW.names[pl.tw]+': '+XTW.text[pl.tw],t:0,dur,full:dur,hold:false,goal:0,n:0,unit:'',state:'run',i:0,of:1,elN:lv>=14?1:0,elK:pl.elK,area:pl.land&&lv>=13?themeOf(bandOf(lv+1)):null,L0:S.L};
+  const lv=from==='title'?titleSaved:S.level;XF=fisMake(N,from,lv,back);
   S.level=lv;startLevel(lv);return true;
+}
+/* (round 17) co-op: a fissure is entered together. The host is offered it on the reward screens of the floor it opens off ("Step in together" / "Climb on"); when everyone is ready the party's next floor is the fissure
+   (the level call carries its number: x), fought as any shared floor is: the host's monsters and clock, each hero's own twist where the twist is the hero's (mana, sight, the weight of blows on it). Closed in time, every hero
+   gets its own drop; lost (the clock, or everyone down), nothing is lost and the party climbs on: in co-op a fissure is tried once and no list of open ones is kept. */
+function fisOfferMp(N,next){
+  const r=fisRow(N);show({soft:true,cls:'fisPanel',kick:'A fissure · off floor '+N+' · the host decides',title:r.name,body:'The wall of the Spire has split beside the stair. Behind it: two packs and a keeper, '+r.time+' seconds on the clock, and a twist. '+r.twist.name+': '+r.twist.text+' Close it in time and it gives each of you a drop that is rare or better and bears the mark of a set. Fail, and nothing is lost: the party climbs on. It is not on the way up.',
+    keys:'The party steps in together when everyone is ready.',btns:[['Step in together',()=>{MP.fisGo=N;next()}],['Climb on',()=>{MP.fisGo=0;next()}]]});
 }
 function fisDrop(X){
   const n=X.lv,r=xrng(xhash(['fisdrop',X.N,S.cls,S.adv,S.scrap,...SLOTS.map(sl=>S.eq[sl].r+':'+S.eq[sl].lvl)].join('|')));let d=dropItem(n,{min:FIS.min,more:FIS.more,rnd:r,marks:true});
   if(!d.set)d=item(S.cls,d.slot,d.r,0,0,d.m?1:0,1+Math.floor(r()*(SETS.length-1)),d.tr||null);return d;
 }
-function fisBack(X){if(X.from==='title'){save(X.lv);return title(X.lv)}if(X.from==='reward'&&X.back){if(X.L0)S.L=X.L0;return X.back()}begin(X.lv)}
+function fisBack(X){if(X.from==='mp')return begin(X.lv);if(X.from==='title'){save(X.lv);return title(X.lv)}if(X.from==='reward'&&X.back){if(X.L0)S.L=X.L0;return X.back()}begin(X.lv)}
 function fisOver(win,why){
   const X=XF;xfDrop();S.mode='reward';allies=[];TSRC=[];S.level=X.lv;if(X.L0&&X.from==='reward')S.L=X.L0; // (the floor that was cleared: the rest of its reward flow reads it)
+  if(!S.fis)S.fis=fisNew();
   if(win){S.fis.open=S.fis.open.filter(v=>v!==X.N);S.fis.done++;ASD.fis++;asdSave();chime();haptic([40,60,40,60,140]);emit('aside',{kind:'fissure',state:'done',floor:X.N,time:Math.round(X.time*10)/10,twist:X.tw});
     if(!S.eq)S.eq=basicSet(S.cls);return dropScreen(X.lv,X.title+' is closed, in '+(Math.round(X.time*10)/10)+' s of '+X.full+'.',()=>fisBack(X),'The fissure gives up',fisDrop(X))}
   emit('aside',{kind:'fissure',state:'fail',floor:X.N,why});
+  if(X.from==='mp')return show({cls:'fisPanel',kick:X.title+' · the fissure holds',title:why,body:'Nothing is taken from you. The party climbs on. '+XTW.names[X.tw]+': '+XTW.text[X.tw],btns:[['Climb on',()=>fisBack(X)]]});
   show({cls:'fisPanel',kick:X.title+' · the fissure holds',title:why,body:'Nothing is taken from you. The fissure stays open for now: step in again, or leave it. '+XTW.names[X.tw]+': '+XTW.text[X.tw],btns:[['Step in again',()=>fisGo(X.N,X.from,X.back)],['Leave it',()=>fisBack(X)]]});
 }
 
@@ -3702,6 +3726,7 @@ function xfStep(dt){
     if(K.how==='casts'){for(let i=0;i<10;i++){if(P.cdS[i]>X.cd0[i]+.5&&(K.sk===undefined||K.sk===i))X.n++;X.cd0[i]=P.cdS[i]}}
     if(K.mites&&(X.mT-=dt)<=0){X.mT=K.mites;if(mons.length<9)for(let i=0;i<3;i++){const a=rand()*TAU,m=spawn('mite',P.x+Math.cos(a)*230,P.y+Math.sin(a)*230);clamp(m,m.r);m.t=.9}}
     if(X.goal&&X.n>=X.goal)return xfWin()}
+  if(MP.on&&X.from==='mp'){if(CL()){if(X.t>X.dur)X.t=X.dur;return}if((X.xtT=(X.xtT||0)-dt)<=0){X.xtT=1;nsend({t:'lv',k:'xt',n:S.level,g:MP.g,v:Math.round(X.t*10)/10})}}
   if(X.t>=X.dur)return X.hold?xfWin():xfFail('The clock ran out');
 }
 // the aside is won: the room is emptied, and after the beat of a cleared floor its own end comes (xfAfter)
@@ -3709,9 +3734,12 @@ function xfWin(){
   const X=XF;if(!X||X.state!=='run')return;X.state='done';X.time=ST.levelTime;X.gr=X.kind==='bell'?gradeMake(true):null;
   mons=[];shots=[];pshots=[];zones=[];fields=[];boss=null;S.mode='clear';S.clearT=1.2;S.shake=.4;SND.bossDeath();haptic([60,40,220]);S.stop=.12;if(FN){finEv(FN.state==='play'?'end':'gone');FN=null}S.slowT=0;
   emit('aside',{kind:X.kind,state:'clear',id:X.id,time:Math.round(X.time*10)/10,step:X.i+1,of:X.of});
+  if(MP.on&&X.from==='mp'){if(MP.role==='host'){MP.phase='gate';MP.lv=S.level;MP.ready.clear();MP.meReady=false;MP.gateT=performance.now();MP.failT=0;MP.menu=false;MP.xf=0;nsend({t:'lv',k:'clear',n:S.level,g:MP.g,x:1})}mpRise()}
 }
-function xfFail(why){
-  const X=XF;if(!X||X.state!=='run')return;X.state='fail';S.mode='reward';S.slowT=0;SND.dead();haptic([120,60,320]);if(S.paused){S.paused=false;const pb=$('pauseB');if(pb)pb.setAttribute('aria-pressed','false');SND.pause(false)}
+function xfFail(why,told){
+  const X=XF;if(!X||X.state!=='run')return;
+  if(MP.on&&X.from==='mp'){if(!told){if(MP.role!=='host')return;MP.phase='gate';MP.lv=S.level;MP.ready.clear();MP.meReady=false;MP.gateT=performance.now();MP.failT=0;MP.xf=0;nsend({t:'lv',k:'xfail',n:S.level,g:MP.g,why})}MP.menu=false;mpRise()}
+  X.state='fail';S.mode='reward';S.slowT=0;SND.dead();haptic([120,60,320]);if(S.paused){S.paused=false;const pb=$('pauseB');if(pb)pb.setAttribute('aria-pressed','false');SND.pause(false)}
   xfOver(false,why);
 }
 const xfOver=(win,why)=>XF.kind==='proof'?proofOver(win,why):XF.kind==='fissure'?fisOver(win,why):bellOver(win,why);
@@ -3728,8 +3756,7 @@ function reward2(n){
   if(n<11){const p=c.pows[n-8],s2=c.skills[2],touch=matchMedia('(pointer:coarse)').matches;
     return show({soft:true,kick:(n===9?'The Flayed King is dead · ':'')+'Power-up · '+c.name,title:p[0],body:p[1]+(n===8?' You also learn a third skill, '+s2.name+'. '+s2.text:''),keys:n===8?(touch?'Your skills each have their own button. It shows the seconds left while the skill recharges. Every skill costs mana, the bar under your health: it seeps back on its own, and twice as fast while you stand still.':'Skills are on keys 1 to 6 (E, Q, R, F, C and V also work). The bar under the arena shows the seconds left while each recharges, and what each costs in mana. Mana seeps back on its own, and twice as fast while you stand still.'):n===9?(touch?'Your fourth skill button is live. More skills come at floors '+SKLV.slice(4).join(', ')+'.':'Your fourth skill is on key 4 (or F). More skills come at floors '+SKLV.slice(4).join(', ')+'.'):'',btns:[['Go on',()=>rewardEnd(n)]]})}
   // (round 16) the upgrade is earned on the Proving Floor (alone); in co-op it is still chosen here. Left for later, it is offered again after the boon of every floor.
-  if(n>=49&&!S.adv&&MP.on)return show({wide:true,kick:'Fifty floors. Your class has more to give.',title:'Choose your path',body:'This lasts for the rest of the climb.',
-    cards:c.adv.map(([id,name,sub,text])=>({title:name,sub,body:text,fn:()=>{S.adv=id;if(id==='beastmaster')petFit();rewardEnd(n)}}))});
+  // (round 17) in co-op too: each hero fights its own proof, alone, while the others choose, fight theirs or wait (the session is put aside for as long as it runs: mpSusp)
   if(n===49&&!S.adv)return proofChoice(n);
   const L=S.L;boonPick(n,1+(L.floorKind==='ordeal'?1:0)+(L.door==='horde'?1:0),1,()=>n>49&&!S.adv?proofChoice(n):rewardEnd(n));
 }
@@ -3746,6 +3773,7 @@ function rewardEnd(n,framed){
   if(!framed)return altIntro(n,()=>frameAsk(()=>rewardEnd(n,true)));
   if(n>=99&&S.cls&&!S.apex)return apexScreen(()=>rewardEnd(n,true));
   if(framed!==2&&fisTurn(n+1))return fisOffer(n+1,()=>rewardEnd(n,2)); // (round 16) a fissure opens off this floor
+  if(framed!==2&&MP.on&&!VS&&MP.role==='host'&&S.cls&&fisAt(n+1)&&MP.fisOff!==n+1&&MP.phase!=='run'){MP.fisOff=n+1;return fisOfferMp(n+1,()=>rewardEnd(n,2))} // (round 17) co-op: the host decides for the party
   if(S.L&&S.L.floorKind==='cross'&&!CL()&&!(S.door&&S.door.n===S.level))return doorScreen(()=>begin(S.level));
   begin(S.level);
 }
@@ -4278,7 +4306,7 @@ function mpAllyDyn(a){
   return VS?[a.nid,x,y,a.flip?1:0,hpR(a.hp||0)]:[a.nid,x,y,a.flip?1:0]}
 function mpSendMe(now,force){
   if(!P)return;MP.tick++;
-  const inLv=(S.mode==='play'||S.mode==='clear')&&(!MP.away||!!VS),away=!inLv;
+  const inLv=(S.mode==='play'||S.mode==='clear')&&(!MP.away||!!VS)&&!MP.susp,away=!inLv;
   const p=[Math.round(P.x),Math.round(P.y),Math.round(P.face*100)||0,(P.moving?1:0)|(P.inv>0?2:0)|(P.shield?16:0)|(P.down?32:0)|(away?64:0)|(SK[0].ready?128:0),VS?hpR(P.hp):Math.max(0,P.hp),P.maxHp,Math.round(P.swing*100)||0,
     Math.round(Math.max(0,P.atk,MP.swung?.1:0)*100),Math.round(Math.max(0,P.dashT,MP.dashed?.1:0)*100),(P.chS&15)|(P.chC&&P.chS?16:0)|(P.pdT>0?32:0)|(P.rip>0?64:0)];MP.swung=MP.dashed=false;
   while(p.length>7&&!p[p.length-1])p.pop();
@@ -4378,8 +4406,9 @@ function mpRemoteStep(r,dt,now){
 function mpGo(n,retry){ // host: the level starts for all
   if(MP.role!=='host')return;
   MP.g++;MP.phase='run';MP.lv=n;MP.ready.clear();MP.meReady=false;MP.failT=0;MP.cnt=Math.max(1,MP.members.length);
+  const fz=!retry&&MP.fisGo&&fisAt(MP.fisGo)?MP.fisGo:0;MP.fisGo=0;MP.xf=fz;if(fz){XF=fisMake(fz,'mp',n,null);XF.xtT=0} // (round 17) the party steps into a fissure
   {const dv=window.__mb&&window.__mb.over&&window.__mb.over.door;if(dv&&DOOR[dv]&&n>=12)S.door={id:dv,n}}
-  nsend({t:'lv',k:'go',n,g:MP.g,cnt:MP.cnt,r:retry?1:0,d:S.door&&S.door.n===n?S.door.id:undefined,o:window.__mb&&window.__mb.over||undefined});
+  nsend({t:'lv',k:'go',n,g:MP.g,cnt:MP.cnt,r:retry?1:0,d:S.door&&S.door.n===n?S.door.id:undefined,o:window.__mb&&window.__mb.over||undefined,x:fz||undefined});
   S.level=n;startLevel(n);if(retry)floats.push({x:W/2,y:H/2-70,txt:'Again.',life:2.2,c:'#ff5b6e'});
 }
 // called by startLevel on every member, before anything is spawned
@@ -4430,21 +4459,26 @@ function mpOnLevel(msg,from){
   if(msg.k==='go'){
     if(own(DOOR,msg.d))S.door={id:msg.d,n};else if(S.door&&S.door.n===n)S.door=null;
     MP.g=msg.g|0;MP.phase='run';MP.lv=n;MP.cnt=Math.max(1,Math.min(8,msg.cnt|0||MP.members.length));MP.over=msg.o&&typeof msg.o==='object'?msg.o:null;MP.ready.clear();
-    if(MP.meReady||S.mode==='play'||S.mode==='clear'){MP.meReady=false;S.level=n;startLevel(n);if(msg.r)floats.push({x:W/2,y:H/2-70,txt:'Again.',life:2.2,c:'#ff5b6e'})}
+    MP.xf=fisAt(msg.x|0)?msg.x|0:0;if(MP.xf){MP.toast='The host leads the party into a fissure: '+fisPlan(MP.xf).name+'.';MP.toastT=performance.now()+7000;MP.hudKey=''}
+    if(!XF&&(MP.meReady||S.mode==='play'||S.mode==='clear')){MP.meReady=false;S.level=n;if(MP.xf)XF=fisMake(MP.xf,'mp',n,null);startLevel(n);if(msg.r)floats.push({x:W/2,y:H/2-70,txt:'Again.',life:2.2,c:'#ff5b6e'})}
     // otherwise I am still choosing: mpReady takes me into the fight when I am through
+  }else if(msg.k==='xt'){if(XF&&XF.kind==='fissure'&&XF.from==='mp'&&XF.state==='run'&&S.level===n)XF.t=Math.max(0,Math.min(XF.dur,+msg.v||0)) // the host's clock of a fissure
+  }else if(msg.k==='clear'&&msg.x||msg.k==='xfail'){ // (round 17) the party's fissure is closed, or lost: the next floor is still the one the party stood before
+    MP.phase='gate';MP.lv=n;MP.g=msg.g|0;MP.ready.clear();MP.gateT=performance.now();MP.xf=0;
+    if(XF&&XF.kind==='fissure'&&XF.from==='mp'&&XF.state==='run'){MP.menu=false;MP.mons.clear();if(msg.k==='clear')xfWin();else xfFail(mpTxt(msg.why,60)||'The fissure held',true)}
   }else if(msg.k==='clear'){
     MP.phase='gate';MP.lv=n+1;MP.g=msg.g|0;MP.ready.clear();MP.gateT=performance.now();
-    if(S.mode==='play'&&S.level===n){
+    if(!XF&&S.mode==='play'&&S.level===n){
       const b=boss;MP.menu=false;if(b)puff(b,col(b.s.col),50,320);MP.mons.clear();
       mons=[];shots=[];pshots=[];zones=[];fields=[];boss=null;S.mode='clear';S.clearT=1.2;S.shake=.4;SND.bossDeath();haptic([60,40,220]);mpRise();if(TR&&!TR.cleared){TR.cleared=true;TR.failed=false;emit('trial',{kind:TR.kind,state:'clear'})}if(FN){finEv(FN.state==='play'?'end':'gone');FN=null}dareClose();gradeMake();emit('bossdead',{level:S.level,time:ST.levelTime,cls:S.cls});
-    }else if(S.mode==='reward'&&!MP.meReady&&S.cls&&n>=8&&S.level<=n&&MP.owe.length<8&&!MP.owe.includes(n))MP.owe.push(n); // the party cleared a floor while I was still choosing: its rewards are owed to me (see mpReady)
+    }else if((S.mode==='reward'||XF)&&!MP.meReady&&S.cls&&n>=8&&S.level<=n&&MP.owe.length<8&&!MP.owe.includes(n))MP.owe.push(n); // the party cleared a floor while I was still choosing: its rewards are owed to me (see mpReady)
   }
 }
 // a member is through with its choices (every reward screen ends in begin(n), which comes here)
 function mpReady(n){
   // floors the party cleared while I was on my reward screens: their rewards come now, one floor after the other, before I join the others
   while(MP.owe.length){const f=MP.owe.shift();if(f<S.level||!S.cls||!P)continue;S.level=f;S.L=levelDef(f);S.L.door=S.door&&S.door.n===f?S.door.id:null;MP.toast='Floor '+(f+1)+' was cleared while you chose. Its rewards are yours.';MP.toastT=performance.now()+6000;MP.hudKey='';return reward()}
-  if(MP.phase==='run'){if(MP.role==='host')return;S.level=MP.lv;startLevel(MP.lv);nsend({t:'sync'},MP.hostId);return} // the others went ahead: join them
+  if(MP.phase==='run'){if(MP.role==='host')return;S.level=MP.lv;if(MP.xf&&!XF)XF=fisMake(MP.xf,'mp',MP.lv,null);startLevel(MP.lv);nsend({t:'sync'},MP.hostId);return} // the others went ahead: join them
   if(MP.phase!=='pick')S.level=MP.lv;
   MP.meReady=true;MP.ready.add(MP.myId);if(!MP.gateT)MP.gateT=performance.now();
   nsend({t:'rdy',g:MP.g});save(S.level);hud();mpWait();mpGate();
@@ -4472,7 +4506,7 @@ function mpFail(now){ // host: when no one is left standing the level starts aga
   let up=0,dn=0;if(!MP.away){if(P.down)dn++;else up++}for(const r of MP.remotes){if(r.away)continue;if(r.dead)dn++;else up++}
   if(up||!dn){MP.failT=0;return}
   if(!MP.failT){MP.failT=now+2200;floats.push({x:W/2,y:H/2-40,txt:'Everyone is down',life:2,c:'#ff5b6e'})}
-  else if(now>=MP.failT)mpGo(S.level,true);
+  else if(now>=MP.failT){if(XF&&XF.kind==='fissure')xfFail('Everyone fell');else mpGo(S.level,true)}
 }
 function mpLeft(id){
   id=''+id;const i=MP.members.findIndex(m=>m.id===id);if(i<0)return;const m=MP.members[i];
@@ -4573,6 +4607,13 @@ function mpDraw2d(pass){
   }
 }
 const mpShots=[];function mpAllPshots(){mpShots.length=0;for(const p of pshots)mpShots.push(p);for(const r of MP.remotes)if(!r.away)for(const p of r.pshots)mpShots.push(p);return mpShots}
+/* --- (round 17) a co-op session put aside: while a hero fights its proof alone, the game runs as it does for one (MP.on is false, MP.susp true). The others are told this hero is away; of what arrives only looks, places,
+   who is ready, the host's level calls and who left are still heard (SUSPOK), and a level call does not pull the hero out of its proof (mpOnLevel). --- */
+const SUSPOK={me:1,lk:1,lv:1,rdy:1,'net:leave':1,'net:host':1,'net:end':1};
+function mpSusp(on){
+  if(on){if(!MP.on||VS||MP.susp)return;MP.susp=true;MP.menu=false;mpSendMe(performance.now(),true);MP.on=false;if(MP.hud)MP.hud.hidden=true}
+  else if(MP.susp){MP.susp=false;MP.on=true;MP.lastF=performance.now();if(MP.hud)MP.hud.hidden=false;MP.hudKey='';MP.pKey='';mpSendMe(performance.now(),true)}
+}
 /* --- begin and end --- */
 let mpWired=false;
 function mpWire(){
@@ -4580,7 +4621,7 @@ function mpWire(){
   const H={w:mpOnWorld,me:mpOnMe,lk:mpOnLook,hit:mpOnHit,lv:mpOnLevel,rdy:mpOnReady,sync:()=>{if(MP.role==='host')MP.full=true},
     vs:vsOnHost,vr:vsOnReady,vd:vsOnDown,vk:vsOnDirect,vh:vsOnHurt,vc:vsOnCreature,
     'net:leave':m=>mpLeft(m&&m.id),'net:host':m=>{if(MP.role!=='host'&&(!m||''+m.id!==MP.hostId||m.left))mpEnd('The host left the game.')},'net:end':m=>mpEnd(m&&typeof m.reason==='string'&&m.reason?m.reason:'ended')};
-  for(const k in H)try{N.on(k,(m,from)=>{if(!MP.on)return;try{H[k](m||{},from)}catch(e){console.error('Ashes to Apex multiplayer: "'+k+'" failed',e)}})}catch(e){}
+  for(const k in H)try{N.on(k,(m,from)=>{const s=!!MP.susp;if(!MP.on&&!s||s&&!SUSPOK[k])return;if(s)MP.on=true;try{H[k](m||{},from)}catch(e){console.error('Ashes to Apex multiplayer: "'+k+'" failed',e)}if(s&&MP.susp)MP.on=false})}catch(e){}
 }
 function mpBegin(cfg){
   cfg=cfg&&typeof cfg==='object'?cfg:{};if(MP.on)mpEnd();mpWire();
@@ -4601,6 +4642,7 @@ function mpBegin(cfg){
   mpSendMe(performance.now(),true);emit('mp',{on:true});return true;
 }
 function mpEnd(reason){
+  if(MP.susp){MP.susp=false;MP.on=true;if(XF)xfDrop();if(S.paused){S.paused=false;SND.pause(false)}}
   if(!MP.on)return false;const wasVs=VS;if(VS)vsEnd();MP.on=false;MP.menu=false;MP.down=false;MP.away=false;MP.meReady=false;MP.phase='pick';REM=null;DR=null;
   if(MP.timer){clearInterval(MP.timer);MP.timer=0}if(MP.hud){MP.hud.remove();MP.hud=null}
   MP.remotes.length=0;MP.rById.clear();MP.byIdx.length=0;MP.members=[];MP.count=1;MP.cnt=1;MP.ready.clear();MP.mons.clear();MP.q=[];MP.qd.clear();MP.heroes.length=0;
@@ -4748,38 +4790,50 @@ function vsPick(){
     body:'Everyone fights with a seasoned hero of floor '+N+': the boons, equipment and skills a climb to that floor brings, the same for all'+(N>100?', with the class upgrade and an apex path of your choice':N>50?', with the class upgrade of your choice':'')+'. Nothing here touches your own climb.',
     extra:{rules:VRULES},
     cards:Object.entries(CLASSES).map(([id,c])=>{const i=seasonedInfo(N,{cls:id})||{skills:[],pets:[]};return{title:c.name,sub:c.gear,body:c.text.split('. ')[0]+'. Skills: '+i.skills.join(', ')+'.'+(i.pets.length?' Takes along: '+i.pets.slice(0,4).join(', ')+'.':''),cls:'vsCard',data:{cls:id},
-      fn:()=>{VP.pick={cls:id};vsPickAdv()}}})});
+      fn:()=>{const o=vsLast();VP.pick={cls:id};if(o&&o.cls===id&&o.md)VP.pick.md=o.md;vsPickAdv()}}})});
 }
 function vsPickAdv(){
   if(VS.floor<=50)return vsPickApex();const c=CLASSES[VP.pick.cls];VP.scr='pick';
   show({wide:true,cls:'vsPanel vsPick',kick:vsHead()+' · '+c.name,title:'Choose your path',cards:c.adv.map(([id,name,sub,text])=>({title:name,sub,body:text,cls:'vsCard',data:{adv:id},fn:()=>{VP.pick.adv=id;vsPickApex()}})),btns:[['Back',vsPick]]});
 }
 function vsPickApex(){
-  if(VS.floor<=100)return vsPicked();VP.scr='pick';
-  show({wide:true,cls:'vsPanel vsPick apexPanel',kick:vsHead(),title:'Choose what you become',cards:apexCards(id=>{VP.pick.apex=id;vsPicked()}),btns:[['Back',vsPick]]});
+  if(VS.floor<=100)return vsPickAlt();VP.scr='pick';
+  show({wide:true,cls:'vsPanel vsPick apexPanel',kick:vsHead(),title:'Choose what you become',cards:apexCards(id=>{VP.pick.apex=id;vsPickAlt()}),btns:[['Back',vsPick]]});
 }
 // the seasoned hero of the match's floor, as startAt would make it, and nothing stored
 function vsHero(){
-  const N=VS.floor,n=N-1,r=seasonedRun(N,VP.pick);newRun();applyRun(r,n);S.level=n;stReset();PETS.auto=false;
+  const N=VS.floor,n=N-1,r=seasonedRun(N,VP.pick);if(r)r.md=altIn(VP.pick.md);newRun();applyRun(r,n);S.level=n;stReset();PETS.auto=false;
   const R=PETS.roster;PETS.active=[];
   if(R.length){if(resvForm()){const M=manaMax()*(form()==='pet'?.5:1),ord=R.map((e,i)=>i).sort((a,b)=>petRank(R[b])-petRank(R[a]));let sum=0;for(const i of ord){const c=petCost(R[i]);if(sum+c<=M){PETS.active.push(i);sum+=c}}}else PETS.active=[0]}
   S.mode='reward';freshBody();hud();const s=VS.score[VS.myIdx];s.cls=S.cls;s.adv=S.adv;s.apex=S.apex;
 }
-function vsPicked(quiet){
-  vsHero();VP.mine=true;VP.ready.add(MP.myId);pref('vs.pick',JSON.stringify(VP.pick));
+/* (round 17) alterations in a duel: once the fighter is chosen and before "Ready", each skill carried may take one of its alterations (those the hero's floor has opened; the same for both sides, a trade each).
+   The choice is kept with the fighter for the next match. Where the floor has opened none (floor 11) the step is left out. */
+const vsAltN=()=>S.load.filter(si=>si>=0&&si<10&&si<known()&&altList(si).some(a=>a.open)).length;
+function vsPickAlt(){vsHero();if(!vsAltN())return vsPicked(false,true);vsAltScreen()}
+function vsAltScreen(){
+  if(!VS||VS.phase!=='pick')return;VP.scr='alt';S.mode='reward';syncSkills();
+  show({wide:true,cls:'vsPanel vsPick vsAlt',kick:vsHead()+' · '+vsFighter(VS.score[VS.myIdx]),title:'Alter your skills',body:'Each skill you carry may take one alteration. Each is a trade, none is owed, and your opponent has the same choice. Pick a skill to see its three, or go in as taught.',
+    cards:S.load.filter(si=>si>=0&&si<10&&si<known()).map(si=>{const sk=skInfo(si),A=altOf(si),n=altList(si).filter(a=>a.open).length;return{title:(A?A.name+' ':'')+sk.name,sub:A?'Altered':n?n+(n>1?' alterations':' alteration'):'As taught',col:A?'#7fd66b':n?'':'#958ea3',body:sk.text,cls:'vsCard',data:{sk:si},fn:()=>altScreen(si,vsAltScreen)}}),
+    btns:[['Ready',()=>vsPicked(false,true)],...(learned().length>NSK?[['Choose my six',()=>loadout(vsAltScreen)]]:[]),['Back',vsPick]]});
+}
+function vsPicked(quiet,built){
+  if(!built)vsHero();VP.mine=true;VP.ready.add(MP.myId);pref('vs.pick',JSON.stringify(VP.pick));
   nsend({t:'vr',ok:1,cls:S.cls,adv:S.adv,ap:S.apex||0});mpSendMe(performance.now(),true);
   if(!quiet){vsWait();vsHostGate()}
 }
 // no choice made in time: the fighter of your last match, or a Fighter
+const vsLast=()=>{let p=null;try{p=JSON.parse(localStorage.getItem('marrowborn.vs.pick')||'null')}catch(e){}return p&&typeof p==='object'&&typeof p.cls==='string'&&own(CLASSES,p.cls)?p:null};
 function vsAuto(quiet){
-  let p=null;try{p=JSON.parse(localStorage.getItem('marrowborn.vs.pick')||'null')}catch(e){}
-  VP.pick=p&&typeof p==='object'&&typeof p.cls==='string'&&own(CLASSES,p.cls)?{cls:p.cls,adv:p.adv,apex:p.apex}:{cls:'fighter'};MP.menu=false;vsPicked(quiet);
+  if(VP.scr==='alt'&&S.cls&&VP.pick&&VP.pick.cls===S.cls){MP.menu=false;return vsPicked(quiet,true)} // the clock ran out on the alterations: the fighter chosen goes in as it stands
+  const p=vsLast();
+  VP.pick=p?{cls:p.cls,adv:p.adv,apex:p.apex,md:altIn(p.md)}:{cls:'fighter'};MP.menu=false;vsPicked(quiet);
 }
 function vsUnready(){if(!VS||VS.phase!=='pick')return;VP.mine=false;VP.ready.delete(MP.myId);nsend({t:'vr',ok:0});vsPick()}
 function vsWait(){
   if(!VS||VS.phase!=='pick'||!VP.mine||MP.menu)return;VP.scr='wait';
   const wait=VS.score.filter(s=>!s.left&&!VP.ready.has(s.id)),n=wait.length,host=MP.role==='host',late=performance.now()-VP.t0>(VSK.pick+8)*1000;VP.late=late;
-  const btns=[['Change my fighter',vsUnready]];if(form())btns.push([cap1(tw().pl),()=>petsScreen(vsWait)]);if(learned().length>NSK)btns.push(['Skills',()=>loadout(vsWait)]);if(host&&late&&n)btns.push(['Start now',vsHostStart]);
+  const btns=[['Change my fighter',vsUnready]];if(form())btns.push([cap1(tw().pl),()=>petsScreen(vsWait)]);const nAlt=[0,1,2,3,4,5,6,7,8,9].filter(si=>si<known()&&altList(si).some(a=>a.open)).length;if(learned().length>NSK||nAlt)btns.push([nAlt?'Skills and alterations':'Skills',()=>{VP.scr='sub';loadout(vsWait)}]);if(host&&late&&n)btns.push(['Start now',vsHostStart]);
   show({wide:true,cls:'vsPanel vsPick',kick:vsHead(),title:n?'Waiting for '+n+(n>1?' players':' player'):'Starting',body:'You fight as '+an(vsFighter(VS.score[VS.myIdx]))+'. The first round starts when everyone has chosen; whoever has not chosen in time gets the fighter of their last match.',extra:{table:vsTable('pick')},btns,nodef:true});
 }
 function vsRoundOver(){
@@ -5193,7 +5247,7 @@ function vsDraw2d(pass){
 // Shared interface for the 3D renderer and model files. Arrays are reassigned by the game, so read them through these getters every frame.
 window.MB={tower:TOWER,get trial(){return TR},get doors(){return DOORS},get door(){return S.door&&DOOR[S.door.id]?{...doorInfo(S.door.id),floor:S.door.n+1}:null},get apex(){return apexInfo()},get apexPaths(){return apexPaths()},get arcs(){return arcs},get sightR(){return S.mode==='title'?0:sightR()},APEX,mp:MP,settings:SET,setSetting,on,api:API,stats:ST,get obstacles(){return obstacles},W,H,WALL,FOG,TAU,S,SPEC,CLASSES,PARTS,LEVELS,has,cls,pw,act2,melee,levelDef,col,cv,ctx,draw2d:draw,renderer:null,rank,pause,skills:SK,mana:MANA,RAR,pets:PETS,get equip(){return S.eq||{weapon:null,armor:null,trinket:null}},get fields(){return fields},
   // round 16 (see the contract, section Round 16)
-  get aside(){return xfInfo()},asideQuit:()=>{if(!XF||XF.state!=='run')return false;if(S.paused)pause(false);xfFail('You turned back');return true},XTW,PROOFS:PRF,get proof(){return S.cls&&!S.adv&&!MP.on?CLASSES[S.cls].adv.map(a=>({id:a[0],name:a[1],title:PRF[a[0]].title,rule:prfRule(PRF[a[0]]),time:PRF[a[0]].t})):null},
+  get aside(){return xfInfo()},asideQuit:()=>{if(!XF||XF.state!=='run')return false;if(S.paused)pause(false);xfFail('You turned back');return true},XTW,PROOFS:PRF,get proof(){return S.cls&&!S.adv&&!VS?CLASSES[S.cls].adv.map(a=>({id:a[0],name:a[1],title:PRF[a[0]].title,rule:prfRule(PRF[a[0]]),time:PRF[a[0]].t})):null},
   FISSURE:FIS,get fissures(){return fisInfo()},fissureEnter:(N,back)=>fisEnter(N,back),BELL,get bells(){return bellInfo()},openBells:()=>S.mode==='title'&&bellScreen(),get asides(){return{fissures:ASD.fis,proofs:ASD.proofs}},
   // round 14 (see the contract, section Round 14)
   get tutorial(){return tutInfo()},tutorialStart:c=>tutStart(S.mode==='title'?'title':'class',c),tutorialSkip:()=>{if(!TU)return false;tutEnd(false);return true},tutorialNext:()=>{if(!TU)return false;if(TU.i>=TU.list.length-1)tutEnd(true);else TU.wait=.01;return true},
@@ -5231,7 +5285,7 @@ function start(data){
   if(data&&data.level>0)saved=Math.floor(data.level);
   title(saved);requestAnimationFrame(frame);
 }
-if(location.hash.startsWith('#dev'))window.__mb={get XF(){return XF},xfDrop,hurtM:(m,d)=>hurtM(m,d),hurtP:(d,src)=>hurtP(d,src||'dev'),PRF,FIS,BELL,XTW,ASD,proofGo,proofChoice,fisPlan,fisGo,fisAt,fisTurn,fisOffer,fisDrop,bellPlan,bellKey,bellGo,bellScreen,xfWin,xfFail,xrng,xhash,REV,mpRaised,finJoin,LOCK,get LK(){return LK},lockTap,ARENA,areaOf,themeOf,objHit,objDo,ELITE,elitesOf,SETS,SETK,TRAITS,TRK,gearScreen,dropItem,mkItem:item,gear:o=>{if(!S.cls)return null;if(!S.eq)S.eq=basicSet(S.cls);for(const sl of ESLOTS){const g=o&&o[sl];if(g===null){if(sl==='relic')delete S.eq.relic;continue}if(!g)continue;const cur=S.eq[sl]||item(S.cls,sl,1);S.eq[sl]=item(S.cls,sl,g.r!==undefined?g.r:cur.r,cur.lvl,cur.up,cur.m,g.set!==undefined?g.set:cur.set,g.tr!==undefined?g.tr:cur.tr)}eqSync();frApply();hud();return gearInfo()},TUT,get TU(){return TU},tutStart,tutOffer,PH,phase:ph=>{const b=boss;if(!b||!phOn(b)||CL())return null;ph=Math.max(2,Math.min(3,ph|0||(b.phase||1)+1));b.ward=0;b.hp=Math.min(b.hp,Math.floor(b.maxHp*(ph===2?2/3:1/3))-1);if(ph>(b.phase||1)){b.phase=ph;phaseShift(b)}return phInfo()},ALT,SKALT,altScreen,altNews,FR,frameScreen,frameAsk,S,keys,want,joy,VSK,NEC,LNG,AXK,PD,BRK,FIN,LINK,GRD,CHN,DARES,CB,pd:src=>{if(!P)return false;P.dgT=.1;P.pdCd=0;return pdTry(1e9,src||'shot')},tag:(m,t)=>{m=m||boss||mons[0];const i=LINK.tags.indexOf(t);if(m&&i>=0&&!CL())tagPut(m,1<<i);return m},brk:v=>{if(boss&&boss.brkMax)brkTake(boss,v===undefined?1e9:v);return boss},finish:()=>finish(),grade:()=>gradeMake(),dareOf,get DR(){return DRE},vsStep:dt=>{tick(dt);if(MP.on)mpFrame(dt)},get vp(){return VP},vsRaw:(d,by)=>vsHurt(d,by===undefined?-1:by,'dev'),step:tick,get fast(){return fast},set fast(v){fast=Math.max(1,v|0)},start:(n,r)=>{r=r||{};if(XF)xfDrop();S.fis=fisNew();stReset();petsClear();S.cls=r.cls||null;S.adv=r.adv||null;S.apex=apexOk(r.apex)?r.apex:null;S.tr=r.tr|0;S.door=null;S.b=Object.assign(noBoons(),r.b);S.md=altIn(r.md);S.altSeen=true;S.sp=frNew();S.level=n;if(Array.isArray(r.sp)&&S.cls){S.sp.auto=false;S.sp.asked=true;frSpread(frBudget(n),r.sp)}S.scrap=0;S.eq=S.cls?basicSet(S.cls):null;S.load=fixLoad(r.load)||load0();if(!apexLoad(S.load,S.apex))S.load=load0();
+if(location.hash.startsWith('#dev'))window.__mb={get XF(){return XF},xfDrop,hurtM:(m,d)=>hurtM(m,d),hurtP:(d,src)=>hurtP(d,src||'dev'),PRF,FIS,BELL,XTW,ASD,mpFis:N=>{MP.fisGo=N|0;return MP.fisGo},mpSusp,proofGo,proofChoice,fisPlan,fisGo,fisAt,fisTurn,fisOffer,fisDrop,bellPlan,bellKey,bellGo,bellScreen,xfWin,xfFail,xrng,xhash,REV,mpRaised,finJoin,LOCK,get LK(){return LK},lockTap,ARENA,areaOf,themeOf,objHit,objDo,ELITE,elitesOf,SETS,SETK,TRAITS,TRK,gearScreen,dropItem,mkItem:item,gear:o=>{if(!S.cls)return null;if(!S.eq)S.eq=basicSet(S.cls);for(const sl of ESLOTS){const g=o&&o[sl];if(g===null){if(sl==='relic')delete S.eq.relic;continue}if(!g)continue;const cur=S.eq[sl]||item(S.cls,sl,1);S.eq[sl]=item(S.cls,sl,g.r!==undefined?g.r:cur.r,cur.lvl,cur.up,cur.m,g.set!==undefined?g.set:cur.set,g.tr!==undefined?g.tr:cur.tr)}eqSync();frApply();hud();return gearInfo()},TUT,get TU(){return TU},tutStart,tutOffer,PH,phase:ph=>{const b=boss;if(!b||!phOn(b)||CL())return null;ph=Math.max(2,Math.min(3,ph|0||(b.phase||1)+1));b.ward=0;b.hp=Math.min(b.hp,Math.floor(b.maxHp*(ph===2?2/3:1/3))-1);if(ph>(b.phase||1)){b.phase=ph;phaseShift(b)}return phInfo()},ALT,SKALT,altScreen,altNews,FR,frameScreen,frameAsk,S,keys,want,joy,VSK,NEC,LNG,AXK,PD,BRK,FIN,LINK,GRD,CHN,DARES,CB,pd:src=>{if(!P)return false;P.dgT=.1;P.pdCd=0;return pdTry(1e9,src||'shot')},tag:(m,t)=>{m=m||boss||mons[0];const i=LINK.tags.indexOf(t);if(m&&i>=0&&!CL())tagPut(m,1<<i);return m},brk:v=>{if(boss&&boss.brkMax)brkTake(boss,v===undefined?1e9:v);return boss},finish:()=>finish(),grade:()=>gradeMake(),dareOf,get DR(){return DRE},vsStep:dt=>{tick(dt);if(MP.on)mpFrame(dt)},get vp(){return VP},vsRaw:(d,by)=>vsHurt(d,by===undefined?-1:by,'dev'),step:tick,get fast(){return fast},set fast(v){fast=Math.max(1,v|0)},start:(n,r)=>{r=r||{};if(XF)xfDrop();S.fis=fisNew();stReset();petsClear();S.cls=r.cls||null;S.adv=r.adv||null;S.apex=apexOk(r.apex)?r.apex:null;S.tr=r.tr|0;S.door=null;S.b=Object.assign(noBoons(),r.b);S.md=altIn(r.md);S.altSeen=true;S.sp=frNew();S.level=n;if(Array.isArray(r.sp)&&S.cls){S.sp.auto=false;S.sp.asked=true;frSpread(frBudget(n),r.sp)}S.scrap=0;S.eq=S.cls?basicSet(S.cls):null;S.load=fixLoad(r.load)||load0();if(!apexLoad(S.load,S.apex))S.load=load0();
     // gear:true plays out the drops of every level cleared so far with a sensible policy: wear anything rarer, otherwise melt it in
     if(S.cls&&r.gear)for(let k=8;k<n;k++){const d=dropItem(k),cur=S.eq[d.slot];if(d.r>cur.r&&cur.up<(d.r-cur.r)*.9)S.eq[d.slot]=d;else{cur.lvl++;cur.up+=RAR[d.r][3]}}
     if(r.hold)return; // hold: only set the character (multiplayer tests)

@@ -1351,7 +1351,16 @@ function resize(){
 // The view leans from the player toward that group and widens step by step until everything fits; at zoom 1 it is the whole arena.
 const bb={x0:0,x1:0,z0:0,z1:0,h:0};
 function grow(x,z,r,h){if(x-r<bb.x0)bb.x0=x-r;if(x+r>bb.x1)bb.x1=x+r;if(z-r<bb.z0)bb.z0=z-r;if(z+r>bb.z1)bb.z1=z+r;if(h>bb.h)bb.h=h}
-function onScreen(x,y,z,top){v3.set(x,y,z).project(camera);return Math.abs(v3.x)<=.93&&v3.y>=-.88&&v3.y<=top}
+// (round 17) versus on a phone held sideways: the stick and the action buttons stand at the two sides of the picture, and a fighter in a far corner lay under them. While they are shown in a versus match the
+// picture's usable width ends where they begin (CTL.l..CTL.r, in the camera's -1..1), and the view may draw back past the whole floor (CTL.z) to keep everyone it frames between them. Measured twice a second.
+const CTL={at:-1e9,l:-.93,r:.93,z:1};
+function ctlSafe(){const now=performance.now();if(now-CTL.at<500)return;CTL.at=now;CTL.l=-.93;CTL.r=.93;CTL.z=1;if(!VS.on)return;
+  const r=cv.getBoundingClientRect();if(!r.width||r.width<=r.height)return;
+  for(const e of[document.getElementById('pad'),document.querySelector('.acts'),document.getElementById('mbLock')]){if(!e||e.hidden)continue;const q=e.getBoundingClientRect();if(q.width<8||q.height<8||q.bottom<r.top+r.height*.4)continue;
+    const cs=getComputedStyle(e);if(cs.visibility==='hidden'||cs.pointerEvents==='none'&&e.id!=='pad')continue;
+    if((q.left+q.right)/2<r.left+r.width/2)CTL.l=Math.max(CTL.l,Math.min(-.2,(q.right-r.left)/r.width*2-1+.035));else CTL.r=Math.min(CTL.r,Math.max(.2,(q.left-r.left)/r.width*2-1-.035))}
+  if(CTL.l>-.93||CTL.r<.93)CTL.z=1.7}
+function onScreen(x,y,z,top){v3.set(x,y,z).project(camera);return v3.x>=CTL.l&&v3.x<=CTL.r&&v3.y>=-.88&&v3.y<=top}
 function bbFits(){const top=viewW&&viewW<640?.74:.92; // on a phone the health and boss bars lie over the top of the view
   return onScreen(bb.x0,0,bb.z1,.95)&&onScreen(bb.x1,0,bb.z1,.95)&&onScreen(bb.x0,bb.h,bb.z0,top)&&onScreen(bb.x1,bb.h,bb.z0,top)}
 const want={x:W/2,z:H/2,zoom:.72};
@@ -1389,9 +1398,10 @@ function frameWant(sight){
     // versus, fair framing: how wide the view opens depends only on how far the opponent is, not on which side of the hero it stands (the tilted view would
     // otherwise show the fighter to the south more of the room than the one to the north), nor on the screen or the Camera distance setting
     base=VS.on&&vsFar>0?Math.max(base0,Math.min(1,.5+vsFar/860)):base0;
+  ctlSafe();
   for(let z=base;;z+=.05){
-    if(z>=1){want.x=W/2;want.z=H/2-4;want.zoom=1;return}
-    const f=(z-base)/(1-base),fol=.62*(1-f*f),la=SPEC.on?0:1-f;
+    if(z>=CTL.z){want.x=W/2;want.z=H/2-4;want.zoom=CTL.z;return}
+    const f=base<1?Math.min(1,(z-base)/(1-base)):1,fol=.62*(1-f*f),la=SPEC.on?0:1-f;
     want.x=W/2+(fx-W/2)*fol+CAM.lx*la;want.z=H/2+(fz-H/2)*fol-4+CAM.lz*la;want.zoom=z;
     placeCamera(want.x,want.z,fitD*z);if(bbFits())return;
   }

@@ -352,7 +352,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:.86em;letter-spacing:.0
 .stage:has(#ov:not([hidden]))~*,.stage:has(#mbx:not([hidden]))~*,.stage:has(#mbn:not([hidden]))~*,.stage:has(#mbt:not([hidden]))~*,
 .wrap:has(.stage>#ov:not([hidden])) .ledger,.wrap:has(.stage>#mbx:not([hidden])) .ledger,.wrap:has(.stage>#mbn:not([hidden])) .ledger,.wrap:has(.stage>#mbt:not([hidden])) .ledger{visibility:hidden}
 /* ---- touch layout options (settings): --mb-btn scales the stick and buttons, .mb-left mirrors them ---- */
-.wrap #pad{width:calc(calc(var(--u)*120)*max(1,var(--mb-btn)));height:calc(calc(var(--u)*120)*max(1,var(--mb-btn)))}
+.wrap #pad{width:calc(calc(var(--u)*120)*var(--mb-pad,max(1,var(--mb-btn))));height:calc(calc(var(--u)*120)*var(--mb-pad,max(1,var(--mb-btn))))}/* (round 17) --mb-pad: the ring's own factor, set by extras.js from the size setting */
 .mb-left .touch{flex-direction:row-reverse}
 .mb-left .touch .acts{grid-template-columns:var(--a) var(--s) var(--s);grid-template-areas:"dash s6 s5" "atk s4 s3" "atk s2 s1";margin-left:0;margin-right:auto}
 
