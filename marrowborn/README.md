@@ -44,11 +44,15 @@ Tutorial (a short lesson, skippable step by step) and The bells.
   takes more damage. Below 8% health it can be ended with a short last rite, which co-op partners can join (4.1).
 - **Setups and payoffs (3.8).** Skills leave monsters aloft, brittle or branded; a matching skill pays the tag off
   for more damage. In co-op a payoff on a partner's setup is worth more (4.1).
-- **Dares and marks (3.8).** About one plain floor in three carries an optional dare. Every floor from the ninth
-  is marked S to D for time, damage taken and chain; a better mark makes the drop luckier.
+- **Dares and marks (3.8, 4.4).** From floor 13 about one floor in six is a dare floor: a short floor of its own
+  kind in place of an ordinary fight (a marked quarry on a clock, a monster to beat untouched, a swarm to outlast,
+  an ember to keep alight). Missing the dare never loses the floor. Every floor from the ninth is marked S to D
+  for time, damage taken and chain; a better mark makes the drop luckier.
 - **Dynamic camera (3.8)** with a camera-distance setting, **versus refit (3.9)**, phone layout fixes (3.9).
-- **The frame (4.0).** Three stat points per floor in five stats (Sinew, Nerve, Marrow, Breath, Omen); they can be
-  placed by hand, taken back at any time, or left even automatically.
+- **The frame (4.0, 4.4).** Three stat points per floor in five stats (Sinew, Nerve, Marrow, Breath, Omen); they
+  can be placed by hand, taken back at any time, or left even automatically. Every point is strength you keep; the
+  Spire grows at the pace of an even frame, so an even frame keeps level and a focused one gets ahead in its stat
+  (by about a fifth at most) and falls a little behind in the others.
 - **Alterations (4.0).** Every class skill has three alterations that open as you climb; one is active per skill.
 - **Faces of a tyrant (4.0).** Tenth-floor monsters shift at two thirds and one third of their health: a short
   warded beat, then a new attack and a hazard of the floor.
@@ -82,6 +86,14 @@ Tutorial (a short lesson, skippable step by step) and The bells.
     mark a monster for a follow-up stay out). Target lock, sets and traits stay out of versus. On a phone held
     sideways both fighters stay clear of the stick and the buttons.
   - *Touch:* on a phone held upright the stick ring follows the button-size setting.
+- **4.4.**
+  - *The frame* reads as growth: the screen shows what each stat has given and what the next point gives. Old
+    saves keep their points. An even frame fights exactly as in 4.3.
+  - *Dare floors* replace the dares that rode on ordinary fights (see above); the map shows them.
+  - *The Vigil:* a blow that lands on a keeper dims the lamp again (the rule had been switched off by accident
+    since 4.1). The lamp keeps 10 lives (13 for two keepers, 16 for three).
+  - *Camera:* a new setting, Above (as before) or Behind (3D only): the view follows the hero from behind, and
+    the stick and keys move by it. Versus is always fought from above.
 
 Classes follow the usual hunter archetypes. Each has ten active skills with their own
 cooldowns, of which six are carried at a time (keys 1 to 6, or six touch buttons).

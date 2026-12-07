@@ -86,6 +86,7 @@ const LINE_VS=[
   'attribute vec3 mbN;uniform float uT;uniform float uMin;',
   '#include <common>',
   '#include <fog_pars_vertex>',
+  '#include <clipping_planes_pars_vertex>',
   'void main(){',
   ' vec3 n=mbN;float l=length(n);vec4 p=vec4(position,1.0);',
   ' #ifdef USE_INSTANCING',
@@ -94,12 +95,14 @@ const LINE_VS=[
   ' vec3 vn=normalMatrix*n;float vl=length(vn);vn=vl>1e-6?vn/vl*l:vec3(0.0);',
   ' vec4 mvPosition=modelViewMatrix*p;mvPosition.xyz+=vn*max(uT,uMin);',
   ' gl_Position=projectionMatrix*mvPosition;',
+  ' #include <clipping_planes_vertex>',
   ' #include <fog_vertex>',
   '}'].join('\n');
-const LINE_FS='uniform vec3 uC;\n#include <common>\n#include <fog_pars_fragment>\nvoid main(){gl_FragColor=vec4(uC,1.0);\n#include <fog_fragment>\n}';
-function lineMat(th,col){
-  const k=th+'|'+col;let m=lineCache.get(k);
-  if(!m){m=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uT:{value:th},uC:{value:new THREE.Color(col)}}]),vertexShader:LINE_VS,fragmentShader:LINE_FS,side:THREE.BackSide,fog:true});
+const LINE_FS='uniform vec3 uC;\n#include <common>\n#include <fog_pars_fragment>\n#include <clipping_planes_pars_fragment>\nvoid main(){\n#include <clipping_planes_fragment>\ngl_FragColor=vec4(uC,1.0);\n#include <fog_fragment>\n}';
+function lineMat(th,col,clip){ // clip (round 18): the planes scenery is cut away by when the camera stands behind it; such lines are their own material
+  const k=th+'|'+col+(clip?'|c':'');let m=lineCache.get(k);
+  if(!m){m=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uT:{value:th},uC:{value:new THREE.Color(col)}}]),vertexShader:LINE_VS,fragmentShader:LINE_FS,side:THREE.BackSide,fog:true,clipping:!!clip});
+    if(clip){m.clippingPlanes=clip;m.clipIntersection=true}
     m.uniforms.uMin=uMin;m.userData.mbLine=true;m.visible=!low();lineCache.set(k,m)}
   return m;
 }
@@ -141,9 +144,9 @@ const _todo=[];
 function outline(root,opts){
   if(!root||!root.traverse)return root;
   const th=opts&&opts.thickness>0?+opts.thickness:1.1,col=opts&&opts.color!==undefined?hexOf(opts.color):palette.ink;
-  root.userData.mbOutline={thickness:th,color:col};
+  const clip=opts&&opts.clip||null;root.userData.mbOutline={thickness:th,color:col,clip};
   if(low())return root;
-  const mat=lineMat(th,col);
+  const mat=lineMat(th,col,clip);
   _todo.length=0;
   root.traverse(o=>{if(wantsLine(o))_todo.push(o)});
   for(let i=0;i<_todo.length;i++){
@@ -201,7 +204,7 @@ try{
   // MSAA is fixed when the context is made: off in low, on in ultra, on in high unless the screen is dense already. A later change of
   // tier that would want it the other way shows as MB.renderer.needsRestart (it applies the next time the game starts).
   aaMade=wantAA();
-  renderer=new THREE.WebGLRenderer({canvas:glc,antialias:aaMade,alpha:false,powerPreference:'high-performance',stencil:false});
+  renderer=new THREE.WebGLRenderer({canvas:glc,antialias:aaMade,alpha:false,powerPreference:'high-performance',stencil:false});renderer.localClippingEnabled=true;
   if(!renderer.getContext())throw new Error('no context');
 }catch(e){console.warn('Marrowborn: WebGL unavailable, staying 2D');return}
 
@@ -462,6 +465,7 @@ function openTop(m,X0,X1,Z0,Z1,y){
   const ng=new THREE.BufferGeometry();ng.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));ng.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));ng.setAttribute('uv',new THREE.Float32BufferAttribute(uu,2));
   ng.computeBoundingSphere();src.dispose();bg.dispose();m.geometry=ng;
 }
+const CLIPA=new THREE.Plane(new THREE.Vector3(0,0,-1),1e7),CLIPB=new THREE.Plane(new THREE.Vector3(0,-1,0),1.5),CLIPS=[CLIPA,CLIPB];
 function buildEnv(key,low,wide){
   OUT_X=wide?1500:620;
   const crypt=key==='crypt',km=crypt?null:/^h(-?[\d.]+)(?:b(\d+))?$/.exec(key),hue=crypt?208:km?+km[1]||0:+key.slice(1)||0,far=!!(km&&km[2]!==undefined),bi=far?+km[2]:0,area=crypt?'crypt':far?'far':AREA_BY_HUE[hue]||'pass';
@@ -735,7 +739,9 @@ function buildEnv(key,low,wide){
     m.position.set(W/2,.5,H/2);m.scale.setScalar(R0[1]*2);m.renderOrder=1;root.add(m);E.runeM=m;E.glowOnly.push(m)}
   if(Q.ultra)E.moteN=Math.min(MOTES,Math.round(E.moteN*1.6));
   scene.fog.color.copy(scene.background);
-  if(!low)ST.outline(root,{thickness:1.25});
+  // (round 18) everything that stands here can be cut away where it would hide the hero from a camera behind it (CLIPS: beyond a line AND above the ground, so the ground itself stays)
+  root.traverse(o=>{const m=o.material;if(!m||o.isSprite)return;for(const q of Array.isArray(m)?m:[m])if(q&&!q.userData.mbGlow&&q.blending!==THREE.AdditiveBlending){q.clippingPlanes=CLIPS;q.clipIntersection=true}});
+  if(!low)ST.outline(root,{thickness:1.25,clip:CLIPS});
   scene.add(root);
   return E;
 }
@@ -1040,7 +1046,7 @@ function syncObstacles(dt,sight){
     u.up+=((o.on?1:o.warn&&u.kind==='spikes'?.3:0)-u.up)*Math.min(1,dt*(o.on?22:7));
     if(u.kind==='pillar'){
       // a pillar standing between the camera and the player turns to glass
-      let hide=false;if(P){const dx=Math.abs(P.x-o.x),dz=o.y-P.y;hide=dx<u.r+12&&dz>2&&dz<u.h*.8+12}
+      let hide=false;if(P){const ex=o.x-P.x,ez=o.y-P.y,dx=Math.abs(ex*CHV.cz-ez*CHV.cx),dz=ex*CHV.cx+ez*CHV.cz;hide=dx<u.r+12&&dz>2&&dz<(u.h*.8+12)*CHV.k} // (round 18) along the line to the camera, wherever it stands
       u.p.material=hide?OB.ghost:OB.stone;u.p.castShadow=!hide||!low;{const lm=u.p.userData.mbLineMesh;if(lm)lm.visible=!hide}
       {const c=o.cr|0,w=c?c*.045:0;u.p.rotation.z=w*Math.cos(o.x);u.p.rotation.x=w*Math.sin(o.x)} // cracked: it leans
       if(low){const b=pools.blob.get();b.position.set(o.x+u.r*.3,.5,o.y-u.r*.25);b.scale.set(u.r*6,1,u.r*5.2)}
@@ -1250,7 +1256,7 @@ function syncEchoes(dt,sight){
 
 /* ---------- camera ---------- */
 const v3=new THREE.Vector3(),camTarget=new THREE.Vector3(W/2,0,H/2),basePos=new THREE.Vector3();
-let fitD=1200,zoom=1,viewW=0,viewH=0,viewPR=0;
+let fitD=1200,zoom=1,viewW=0,viewH=0,viewPR=0,camD=1200;
 function placeCamera(tx,tz,d){camera.position.set(tx,d*Math.sin(TILT),tz+d*Math.cos(TILT));camera.lookAt(tx,0,tz);camera.updateMatrixWorld()}
 function fitCamera(){
   // nearest distance at which the whole floor is on screen, looking at the arena centre
@@ -1407,7 +1413,7 @@ function frameWant(sight){
   }
 }
 const sp={x:0,y:0,ok:true};
-function toScreen(x,y,z){v3.set(x,y,z).project(camera);sp.x=(v3.x*.5+.5)*OV.w;sp.y=(.5-v3.y*.5)*OV.h;sp.ok=v3.z<1;return sp}
+function toScreen(x,y,z){v3.set(x,y,z).project(camera);sp.x=(v3.x*.5+.5)*OV.w;sp.y=(.5-v3.y*.5)*OV.h;sp.ok=v3.z<1;if(!sp.ok){sp.x=-1e5;sp.y=-1e5}return sp} // (round 18: a point behind the camera is put far off the picture)
 
 /* ---------- 2D overlay ---------- */
 function groundEllipse(x,z,r){ // screen-space ellipse of a circle lying on the floor
@@ -2710,6 +2716,56 @@ function camStep(dt,sight){
   const k=1-Math.exp(-dt*2.4);CAM.lx+=(tx-CAM.lx)*k;CAM.lz+=(tz-CAM.lz)*k;
   CAM.pull+=(pull-CAM.pull)*(1-Math.exp(-dt*1.6));
 }
+/* ---------- round 18: the camera that follows from behind (setting `cam`: 'above' | 'behind') ----------
+   Above is the tilted view of the whole fight, as it always was. Behind stands at the hero's back and looks where the hero faces: lower (CHASE.tilt), nearer (CHASE.z of the distance that
+   fits the floor), a little ahead of the hero (CHASE.ahead). It turns after the hero's heading (CH.h, a game angle), never faster than CHASE.turn, faster toward a chosen target (CHASE.turnT),
+   not at all inside CHASE.dead, and hardly when the hero runs straight at it (so backing away from something keeps it in view). It pulls back for a guardian, a crowd or a large blast (CAM.pull),
+   and on a tenth floor (CHASE.boss). A wall behind the hero pushes it up and in instead of letting it leave the room (CH.t). MB.viewYaw is its azimuth: the rules turn the stick and the keys by it, so
+   "up" is always away from the camera. Not in versus (the tilted view frames both fighters alike, this one would not), not without sight (the root, the dark), not during the last rite: there the
+   view goes back above (CH.w is the blend, 0 above .. 1 behind). CHV = the ground direction from the hero to the camera and how much longer a body's shadow on the view is than above: pillars and the x-ray use it. */
+const CHASE={tilt:.56,tiltBoss:.62,z:.5,zMin:.3,zMax:.74,boss:.1,pull:1.5,ahead:64,turn:1.15,turnT:2.3,gain:2.2,dead:.1,back:.62,blend:4.5,wall:-900,ref:1650,side:175,steep:2.4,close:520,cut:6};
+const CH={w:0,h:-Math.PI/2,has:false,t:1,d:0,tilt:.56,x:W/2,z:H/2,az:0,on:false},CHV={cx:0,cz:1,k:1};
+const wrapPi=a=>{a=(a+Math.PI)%(Math.PI*2);if(a<0)a+=Math.PI*2;return a-Math.PI};
+function chaseOn(sight){const P=MB.P,S=MB.S;return !!(MB.settings&&MB.settings.cam==='behind'&&P&&sight&&!VS.on&&!(MB.mp&&MB.mp.vs)&&!FINV.on&&(S.mode==='play'||S.mode==='clear'||S.mode==='reward'||S.mode==='dead'))}
+function chaseStep(dt,sight){
+  const P=MB.P,S=MB.S,on=chaseOn(sight);CH.on=on;
+  CH.w+=((on?1:0)-CH.w)*(1-Math.exp(-dt*CHASE.blend));if(CH.w<.002&&!on)CH.w=0;if(CH.w>.998&&on)CH.w=1;
+  if(!P||!(CH.w>0)){CH.has=false;MB.viewYaw=0;CHV.cx=0;CHV.cz=1;CHV.k=1;return}
+  // the heading it turns after: toward a chosen target, else where the hero faces
+  let h=P.face||0,rate=CHASE.turn;
+  {let lk=null;try{lk=MB.lock}catch(e){}if(lk&&lk.id&&lk.hard&&S.mode==='play'){const dx=lk.x-P.x,dy=lk.y-P.y;if(dx*dx+dy*dy>900){h=Math.atan2(dy,dx);rate=CHASE.turnT}}}
+  if(!CH.has){CH.h=on&&S.mode==='play'&&S.banner>2.6?-Math.PI/2:CH.w<.05?-Math.PI/2:CH.h;CH.has=true;CH.x=P.x;CH.z=P.y;CH.t=1} // a new floor is entered looking up the room, as from above
+  if(S.mode==='play'&&!S.paused&&!P.down){const d=wrapPi(h-CH.h),ad=Math.abs(d);
+    if(ad>CHASE.dead){const g=clamp01((Math.PI-ad)/CHASE.back),v=Math.min(rate,(ad-CHASE.dead)*CHASE.gain)*g*(calm?.6:1);CH.h=wrapPi(CH.h+Math.sign(d)*Math.min(ad,v*dt))}}
+  const fx=Math.cos(CH.h),fz=Math.sin(CH.h),B=MB.boss,tenth=!!(B&&B.hp>0&&B.brkMax>0)||(S.level+1)%10===0&&S.mode==='play';
+  // where it looks: the hero, a little ahead (a blink or a new floor snaps, a run is followed closely)
+  {const tx=P.x+fx*CHASE.ahead,tz=P.y+fz*CHASE.ahead,jump=Math.abs(tx-CH.x)>260||Math.abs(tz-CH.z)>260,k=jump?1:1-Math.exp(-dt*9);CH.x+=(tx-CH.x)*k;CH.z+=(tz-CH.z)*k}
+  const zc=Math.max(CHASE.zMin,Math.min(CHASE.zMax,CHASE.z*camK()*(1+CHASE.pull*CAM.pull+(tenth?CHASE.boss:0))));
+  let d=Math.min(fitD,CHASE.ref)*zc,tilt=tenth?CHASE.tiltBoss:CHASE.tilt;
+  // a tall narrow picture (a phone held upright): the view above has to stand far off to fit the room's width; this one only has to show `side` to either hand of the hero, so it stands much nearer (never further than the view above would)
+  {const need=CHASE.side/(Math.tan(camera.fov*Math.PI/360)*Math.max(.2,camera.aspect))*zc/CHASE.z;if(need>d)d=Math.min(need,Math.max(d,fitD*zc))}
+  // a wall at the hero's back: the camera stays in the room, nearer and higher
+  {const g=d*Math.cos(tilt),bx=-fx,bz=-fz,m=WALL+CHASE.wall;let t=1; // (off: wall -900. The room is small against the camera's distance, a camera kept inside it would be pressed overhead most of the time; what stands in the way is cut away instead: cutStep)
+    if(bx>1e-4)t=Math.min(t,(W-m-CH.x)/(bx*g));else if(bx<-1e-4)t=Math.min(t,(m-CH.x)/(bx*g));
+    if(bz<-1e-4)t=Math.min(t,(m-CH.z)/(bz*g));
+    t=Math.max(.03,Math.min(1,t));CH.t+=(t-CH.t)*(1-Math.exp(-dt*(t<CH.t?14:5)));
+    const g2=g*CH.t;let h2=d*Math.sin(tilt)*(.72+.28*CH.t);if(h2>g2*CHASE.steep)h2=Math.max(g2*CHASE.steep,Math.sqrt(Math.max(0,CHASE.close*CHASE.close-g2*g2))); // (hard against the wall it comes nearer rather than straight overhead, but never nearer than `close`)
+    d=Math.hypot(g2,h2);tilt=Math.atan2(h2,g2)}
+  CH.d=d;CH.tilt=tilt;CH.az=Math.atan2(-fx,-fz);
+  MB.viewYaw=CH.w>.5?CH.az:0;
+}
+// the view of this frame: the tilted one (ax, az, ad), the one from behind, or on the way between them (the shorter way round)
+function chaseMix(ax,az,ad,out){
+  const w=CH.w*CH.w*(3-2*CH.w);out.x=ax+(CH.x-ax)*w;out.z=az+(CH.z-az)*w;out.d=ad+(CH.d-ad)*w;out.az=CH.az*w;out.tilt=TILT+(CH.tilt-TILT)*w;return out}
+const chOut={x:0,z:0,d:0,az:0,tilt:TILT};
+// scenery between a camera behind the hero and the hero is cut away: everything past the room's edge on the camera's side, above ankle height (CLIPS on every scenery material)
+function cutStep(){
+  const P=MB.P;if(!(CH.w>.5)||!P){CLIPA.constant=1e7;return}
+  const cx=CHV.cx,cz=CHV.cz;let s=1e6;
+  if(cx>1e-4)s=Math.min(s,(W-WALL-P.x)/cx);else if(cx<-1e-4)s=Math.min(s,(WALL-P.x)/cx);
+  if(cz>1e-4)s=Math.min(s,(H-WALL-P.y)/cz);else if(cz<-1e-4)s=Math.min(s,(WALL-P.y)/cz);
+  s=Math.max(0,s)-CHASE.cut;CLIPA.normal.set(-cx,0,-cz);CLIPA.constant=P.x*cx+P.y*cz+s;
+}
 function placeCam(tx,tz,d,az,tilt){const c=Math.cos(tilt)*d;camera.position.set(tx+Math.sin(az)*c,d*Math.sin(tilt),tz+Math.cos(az)*c);camera.lookAt(tx,0,tz);camera.updateMatrixWorld()}
 function camKick(ang,k){
   if(calm||(MB.settings&&MB.settings.shake===false)||!(k>0))return;
@@ -2860,7 +2916,7 @@ if(typeof MB.on==='function')try{
     else{burstAt(x,r,z,r*2,r*8,hex,.28);flashAt(x,r,z,r,r*5,0xffe0b0,.2,1)}                                         // Flare
     const p=LNKP[lnkI];lnkI=(lnkI+1)%LNKP.length;p.t=.5;p.x=x;p.y=z;p.h=r*2.3+16;p.tag=ti});
   MB.on('finisher',d=>{if(!alive||!d)return;if(d.state==='start')finStart(d);else if(d.state==='end')finEnd(!!d.skipped);else if(d.state==='gone'&&FINV.on)finEnd(true)});
-  MB.on('levelstart',()=>{FINV.on=false;FINV.k=0;FINV.done=0;HS.t=HS.pend=0;CAM.kx=CAM.kz=CAM.kvx=CAM.kvz=0;XR.k=0;for(let i=0;i<LNKP.length;i++)LNKP[i].t=0;if(FINV.T)for(const k in FINV.T)FINV.T[k].clear()});
+  MB.on('levelstart',()=>{CH.h=-Math.PI/2;CH.has=false;FINV.on=false;FINV.k=0;FINV.done=0;HS.t=HS.pend=0;CAM.kx=CAM.kz=CAM.kvx=CAM.kvz=0;XR.k=0;for(let i=0;i<LNKP.length;i++)LNKP[i].t=0;if(FINV.T)for(const k in FINV.T)FINV.T[k].clear()});
 }catch(e){}
 // the held breath: the hero and what stayed behind are bright, the rest of the picture cools (the page's #mbBreath closes the edge in)
 function breathStep(dt,sight){
@@ -2879,7 +2935,7 @@ let xrMesh=null;
 function xrayStep(dt,sight){
   const P=MB.P;let hit=false;
   if(P&&sight&&MB.S.mode==='play'&&!P.down&&FINV.k<.2){
-    const test=e=>{if(!e||e.hidden||e.dead||!(e.hp>0))return false;const r=e.r||0;if(r<24)return false;const dx=Math.abs(e.x-P.x),dz=e.y-P.y;return dx<r*.92&&dz>r*.35&&dz<r*2.6+10};
+    const test=e=>{if(!e||e.hidden||e.dead||!(e.hp>0))return false;const r=e.r||0;if(r<24)return false;const ex=e.x-P.x,ez=e.y-P.y,dx=Math.abs(ex*CHV.cz-ez*CHV.cx),dz=ex*CHV.cx+ez*CHV.cz;return dx<r*.92&&dz>r*.35&&dz<(r*2.6+10)*CHV.k};
     const ms=MB.mons;for(let i=0;i<ms.length&&!hit;i++)hit=test(ms[i]);
     if(!hit){const al=R.testAllies||MB.allies||NONE;for(let i=0;i<al.length&&!hit;i++)if(al[i]&&(al[i].pet||isPet(al[i])))hit=test(al[i])}
   }
@@ -3097,11 +3153,18 @@ function draw(dt){
   camTarget.x+=(want.x-camTarget.x)*k;camTarget.z+=(want.z-camTarget.z)*k;
   zoom+=(want.zoom-zoom)*(want.zoom>zoom?1-Math.exp(-dt*4.5):1-Math.exp(-dt*1.3));
   {const d=FX.drama>0?FX.drama/FX.dramaMax:0,e=Math.sin(Math.min(1,d*1.5)*Math.PI/2),m=.22*e; // a held beat: push in a little toward the boss
+    chaseStep(dt,sight);
+    if(CH.w>0){ // (round 18) the view from behind, or on the way to it; the held beat still pushes in, and the last rite still takes the camera for its length (it finds the view above again: CH.w falls while it plays)
+      const b=chaseMix(camTarget.x+(FX.bx-camTarget.x)*m,camTarget.z+(FX.bz-camTarget.z)*m,fitD*zoom*(1-.07*e),chOut),c=finCamera(b.x,b.z,b.d*(1-.07*e*CH.w),camOut),fk=FINV.k*FINV.k*(3-2*FINV.k);
+      placeCam(c.x,c.z,c.d,c.az+b.az*(1-fk),c.tilt+(b.tilt-TILT)*(1-fk));camD=c.d;
+      const ca=c.az+b.az*(1-fk),ct=c.tilt+(b.tilt-TILT)*(1-fk);CHV.cx=Math.sin(ca);CHV.cz=Math.cos(ca);CHV.k=Math.min(3,Math.tan(TILT)/Math.max(.2,Math.tan(ct)))}
+    else{
     const c=finCamera(camTarget.x+(FX.bx-camTarget.x)*m,camTarget.z+(FX.bz-camTarget.z)*m,fitD*zoom*(1-.07*e),camOut); // the last rite takes the camera for its length
-    placeCam(c.x,c.z,c.d,c.az,c.tilt)}
+    placeCam(c.x,c.z,c.d,c.az,c.tilt);camD=fitD*zoom}}
+  cutStep();
   basePos.copy(camera.position);
-  scene.fog.near=fitD*zoom*.95;scene.fog.far=fitD*zoom+env.fogFar;
-  ST.uMin.value=viewH?2*fitD*zoom*Math.tan(camera.fov*Math.PI/360)/viewH*.95*Math.max(1,1/viewPR)*Math.max(1,Math.min(1.8,viewH/900)):0; // ink lines never thinner than about a pixel (a little more on a very tall view)
+  scene.fog.near=camD*.95;scene.fog.far=camD+env.fogFar+(CH.w>0?CH.w*900:0); // (from behind the far end of the room lies much further off than the hero)
+  ST.uMin.value=viewH?2*camD*Math.tan(camera.fov*Math.PI/360)/viewH*.95*Math.max(1,1/viewPR)*Math.max(1,Math.min(1.8,viewH/900)):0; // ink lines never thinner than about a pixel (a little more on a very tall view)
   if(!Q.low)fitShadow();
 
   // lights
@@ -3220,8 +3283,8 @@ function screenToGame(cx,cy){
   const r=cv.getBoundingClientRect();if(!r.width||!r.height)return{x:W/2,y:H/2};
   const nx=(cx-r.left)/r.width*2-1,ny=1-(cy-r.top)/r.height*2;
   dir.set(nx,ny,.5).unproject(camera).sub(camera.position);
-  if(dir.y>-1e-6)return linearPick(cx,cy);
-  const k=-camera.position.y/dir.y;
+  if(dir.y>-1e-6){if(CH.w>.5){const l=Math.hypot(dir.x,dir.z)||1;return{x:camera.position.x+dir.x/l*3000,y:camera.position.z+dir.z/l*3000}}return linearPick(cx,cy)}
+  const k=Math.min(-camera.position.y/dir.y,CH.w>.5?3000/(Math.hypot(dir.x,dir.z)||1):1e9);
   return{x:camera.position.x+dir.x*k,y:camera.position.z+dir.z*k};
 }
 // (round 17) the other way round: where a point of the arena floor (and a point `up` above it) is on the page, in client pixels. For page furniture that has to keep clear of somebody (the thread).
@@ -3249,5 +3312,5 @@ resize();placeCamera(W/2,H/2,fitD);
 R.draw=draw;R.screenToGame=screenToGame;R.gameToScreen=gameToScreen;R.dispose=dispose;R.info=()=>renderer.info.render;
 // frame(): what is being drawn right now: CSS box, pixel ratio and backing size of #gl, the overlay's backing size and unit, the tier, MSAA
 R.frame=()=>({css:[FR.w,FR.h],pr:FR.pr,gl:[FR.bw,FR.bh],pixels:FR.bw*FR.bh,overlay:[OV.bw,OV.bh],unit:OV.u,tier:Q.tier,msaa:aaMade,shadow:Q.low?0:sun.shadow.mapSize.x,aniso:maxAniso});
-Object.defineProperty(R,'fps',{get(){return Math.round(1000/AUTO.ema)},enumerable:true});Object.defineProperty(R,'autoScale',{get(){return AUTO.k},enumerable:true});Object.defineProperty(R,'auto',{get(){return AUTO.on},set(v){AUTO.on=!!v;if(!v)AUTO.k=1;try{localStorage.setItem('marrowborn.autores',v?'1':'0')}catch(e){}},enumerable:true});Object.defineProperty(R,'perfPrompt',{get(){return AUTO.prompt},set(v){AUTO.prompt=!!v},enumerable:true});R.perfAsk=()=>perfAskForce();Object.defineProperty(R,'needsRestart',{get(){return alive&&wantAA()!==aaMade},enumerable:true});R.settle=()=>{frameWant(seeing);camTarget.x=want.x;camTarget.z=want.z;zoom=want.zoom};R.testHold=false;R.cam=()=>({zoom,want:want.zoom,x:camTarget.x,z:camTarget.z,pull:CAM.pull,lx:CAM.lx,lz:CAM.lz,k:camK(),n:CAM.n,pets:CAM.pets,kick:[CAM.kx,CAM.kz],kickV:[CAM.kvx,CAM.kvz],punch:CAM.punch,hold:HS.t,xray:XR.k,rite:FINV.k});R.testObstacles=null;R.testAllies=null;R.testEchoes=null;R.testRemotes=null;R.testTrial=null;R.testApex=null;R.testFields=null;R.testArcs=null;R.testBand=null;R.testVs=null;R.memberColor=memberColor;R.teamColor=t=>cssOf(teamHex(t));R.vsColor=(idx,team)=>cssOf(vsHex(idx,team));R.spectate=spectate;R.scene=scene;R.camera=camera;R.ok=true;
+Object.defineProperty(R,'fps',{get(){return Math.round(1000/AUTO.ema)},enumerable:true});Object.defineProperty(R,'autoScale',{get(){return AUTO.k},enumerable:true});Object.defineProperty(R,'auto',{get(){return AUTO.on},set(v){AUTO.on=!!v;if(!v)AUTO.k=1;try{localStorage.setItem('marrowborn.autores',v?'1':'0')}catch(e){}},enumerable:true});Object.defineProperty(R,'perfPrompt',{get(){return AUTO.prompt},set(v){AUTO.prompt=!!v},enumerable:true});R.perfAsk=()=>perfAskForce();Object.defineProperty(R,'needsRestart',{get(){return alive&&wantAA()!==aaMade},enumerable:true});R.settle=()=>{frameWant(seeing);camTarget.x=want.x;camTarget.z=want.z;zoom=want.zoom};R.testHold=false;R.cam=()=>({mode:CH.on?'behind':'above',cut:CLIPA.constant<1e6?[CLIPA.normal.x,CLIPA.normal.z,CLIPA.constant]:null,chase:{w:CH.w,h:CH.h,az:CH.az,d:CH.d,tilt:CH.tilt,t:CH.t,x:CH.x,z:CH.z},pos:[camera.position.x,camera.position.y,camera.position.z],zoom,want:want.zoom,x:camTarget.x,z:camTarget.z,pull:CAM.pull,lx:CAM.lx,lz:CAM.lz,k:camK(),n:CAM.n,pets:CAM.pets,kick:[CAM.kx,CAM.kz],kickV:[CAM.kvx,CAM.kvz],punch:CAM.punch,hold:HS.t,xray:XR.k,rite:FINV.k});R.testObstacles=null;R.testAllies=null;R.testEchoes=null;R.testRemotes=null;R.testTrial=null;R.testApex=null;R.testFields=null;R.testArcs=null;R.testBand=null;R.testVs=null;R.memberColor=memberColor;R.teamColor=t=>cssOf(teamHex(t));R.vsColor=(idx,team)=>cssOf(vsHex(idx,team));R.spectate=spectate;R.scene=scene;R.camera=camera;R.ok=true;
 })();

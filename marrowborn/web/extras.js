@@ -353,6 +353,7 @@ function openSettings(){
       choice('Graphics','gfx',[['low','Low'],['high','High'],['ultra','Ultra']]),
       has('res')?slider('Resolution','res',50,100,5,pct):null,
       has('ui')?slider('Interface','ui',80,150,5,pct):null,
+      has('cam')&&MB.renderer&&MB.renderer.ok?choice('Camera','cam',[['above','Above'],['behind','Behind']]):null,
       has('camDist')?choice('Camera distance','camDist',[['near','Near'],['standard','Standard'],['far','Far']]):null,
       has('shake')?toggle('Screen shake','shake','On','Off'):null,
       has('lock')?toggle('Target lock','lock','Blows keep to one target','Always the nearest'):null,
@@ -362,6 +363,7 @@ function openSettings(){
       fsCan()?fullscreenRow():null,
       has('testUnlock')?wide(toggle('Checkpoints','testUnlock','Testing: all unlocked, up to floor 201','Unlock all checkpoints (testing): off')):null);
     p.appendChild(rows);p.appendChild(restart);
+    if(has('cam')&&MB.renderer&&MB.renderer.ok){var camNote=h('p',{class:'mbx-msg',role:'status'});p.appendChild(camNote);syncers.push(function(){camNote.textContent=S.cam==='behind'?'Camera behind: the view follows your hero, and the stick moves by it. Versus is always fought from above.':''})} // (round 18)
     var done=button('Done',close,true),btns=h('div',{class:'btns'},done);
     if(canSave)btns.appendChild(button('Export save',function(){exportView(openSettings)}));
     if(canLoad)btns.appendChild(button('Import save',function(){importView(openSettings)}));
@@ -619,7 +621,7 @@ guard('hints',function(){
     {id:'pet',t:1,when:function(){var p=MB.pets;return !!(p&&p.active&&p.active.length&&p.roster&&p.roster.length&&(S().cls==='necro'||S().adv==='beastmaster'))},
       touch:'A pet fights on its own, with every attack it had as a monster, and cannot hurt you. Each one that is out holds part of your mana, the stronger the more. If it falls, it rises again after a moment, paid for with mana. Pause to choose how many go with you.',keys:'A pet fights on its own, with every attack it had as a monster, and cannot hurt you. Each one that is out holds part of your mana, the stronger the more. If it falls, it rises again after a moment, paid for with mana. Pause (Esc) to choose how many go with you.'},
     {id:'dare',t:1.2,when:function(){var o=MB.objective;return !!(o&&o.state==='run')},
-      touch:'This floor carries a dare, named in the band at the top: a task you may take or leave. Meet it and the floor is marked higher and its drop is luckier. Miss it and nothing is lost.',keys:'This floor carries a dare, named in the band at the top: a task you may take or leave. Meet it and the floor is marked higher and its drop is luckier. Miss it and nothing is lost.'},
+      touch:'This is a dare floor: a short floor with a task of its own, named in the band at the top. Meet it and the floor is marked higher and its drop is luckier. Miss it and nothing is lost: you finish the floor all the same.',keys:'This is a dare floor: a short floor with a task of its own, named in the band at the top. Meet it and the floor is marked higher and its drop is luckier. Miss it and nothing is lost: you finish the floor all the same.'},
     {id:'trial',t:1.2,when:function(){var t=MB.trial;return !!(t&&!t.failed&&!t.cleared)},
       touch:'A trial floor. Its rule is in the band at the top, and the rule is the whole floor: break it and the floor begins again. A trial passed is worth a better drop and more mana for good.',keys:'A trial floor. Its rule is in the band at the top, and the rule is the whole floor: break it and the floor begins again. A trial passed is worth a better drop and more mana for good.'},
     {id:'orders',t:3,when:function(){var c=MB.petCmd;return !!(c&&c.can&&c.count>0&&c.cmd==='free'&&!MB.tutorial)},until:function(){var c=MB.petCmd;return !!(c&&c.cmd!=='free')},

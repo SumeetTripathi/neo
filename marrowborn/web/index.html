@@ -626,7 +626,7 @@ button.mbn-mode:focus-visible{box-shadow:inset 0 0 0 calc(var(--u)*2) var(--powe
 .mbt-head{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*8)}
 .mbt-ic{display:inline-grid;place-items:center;width:calc(var(--u)*24);height:calc(var(--u)*24);flex:none;color:var(--k,var(--power-hi))}
 .mbt-ic svg{display:block;width:100%;height:100%}
-.k-root{--k:var(--flesh)}.k-fight{--k:var(--power-hi)}.k-survive,.k-guard,.k-race,.k-ordeal,.k-cross{--k:var(--trial)}.k-guardian{--k:var(--foe)}
+.k-root{--k:var(--flesh)}.k-fight{--k:var(--power-hi)}.k-dare{--k:var(--dare,#ffd95e)}.k-survive,.k-guard,.k-race,.k-ordeal,.k-cross{--k:var(--trial)}.k-guardian{--k:var(--foe)}
 .mbt-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
 .mbt-tiles b{font-size:1.6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mbt-tiles small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -666,6 +666,7 @@ button.mbn-mode:focus-visible{box-shadow:inset 0 0 0 calc(var(--u)*2) var(--powe
 .mbt-fl small{font-family:var(--display);font-weight:600;font-size:.6rem;line-height:1.1;letter-spacing:.06em;text-transform:uppercase;color:var(--ash);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mbt-strip button.mbt-fl.k-guardian{--e:rgba(255,45,85,.6);--f:linear-gradient(160deg,rgba(255,45,85,.24),rgba(17,22,46,.94) 70%)}
 .mbt-strip button.mbt-fl.k-survive,.mbt-strip button.mbt-fl.k-guard,.mbt-strip button.mbt-fl.k-race,.mbt-strip button.mbt-fl.k-ordeal,.mbt-strip button.mbt-fl.k-cross{--e:rgba(255,153,80,.45)}
+.mbt-strip button.mbt-fl.k-dare{--e:rgba(255,217,94,.42)}
 .mbt-strip button.mbt-fl[aria-pressed="true"]{--e:var(--k);box-shadow:inset 0 0 0 calc(var(--u)*2) var(--k);filter:brightness(1.15)}
 .mbt-strip button.mbt-fl:focus-visible{box-shadow:inset 0 0 0 calc(var(--u)*2) var(--power2),inset 0 0 calc(var(--u)*14) rgba(196,244,255,.45)}
 .mbx-panel .mbt-about{font-size:.9rem;line-height:1.4;min-height:4.2em;color:var(--text)}
@@ -895,7 +896,7 @@ button.mbn-mode:focus-visible{box-shadow:inset 0 0 0 calc(var(--u)*2) var(--powe
 .mbt-jnum::-webkit-inner-spin-button,.mbt-jnum::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .mbt-jnum:focus-visible{outline:calc(var(--u)*2) solid var(--power2);outline-offset:1px}
 .mbx-panel .mbt-jkind{display:flex;align-items:flex-start;gap:calc(var(--u)*9);min-height:2.7em;font-size:.88rem;line-height:1.35;color:var(--text);--k:var(--power-hi)}
-.mbt-jkind.k-guardian{--k:var(--foe)}.mbt-jkind.k-survive,.mbt-jkind.k-guard,.mbt-jkind.k-race,.mbt-jkind.k-ordeal,.mbt-jkind.k-cross{--k:var(--trial)}
+.mbt-jkind.k-guardian{--k:var(--foe)}.mbt-jkind.k-dare{--k:var(--dare,#ffd95e)}.mbt-jkind.k-survive,.mbt-jkind.k-guard,.mbt-jkind.k-race,.mbt-jkind.k-ordeal,.mbt-jkind.k-cross{--k:var(--trial)}
 .mbt-jkind b{display:block;font-family:var(--display);font-weight:700;font-size:.9rem;letter-spacing:.1em;text-transform:uppercase;color:var(--k)}
 .mbx-panel .mbt-jacts{justify-content:flex-start;margin-top:0}
 .mbx-panel .mbt-jump .mbt-note{text-align:left;font-size:.82rem}

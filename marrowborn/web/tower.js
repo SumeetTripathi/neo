@@ -39,6 +39,8 @@ var KIND={
             d:'<path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12z"/><path d="M8.2 15.8l7.6-7.6"/>'},
   cross:   {name:'Crossroads',line:'A trial. After the fight, two doors: each names a risk and a reward for the next floor.',
             d:'<path d="M3.5 20V9a4 4 0 0 1 8 0v11M12.5 20V9a4 4 0 0 1 8 0v11M2 20h20"/><path d="M9 14.5v1M15 14.5v1" stroke-width="2.4"/>'},
+  dare:    {name:'Dare',      line:'A dare floor: a short floor with a task of its own. Meet it for a higher mark and a luckier drop; miss it and nothing is lost.',
+            d:'<path d="M6 21V3.5"/><path d="M6 4.5c4-2 6 2 12 0v8.5c-6 2-8-2-12 0"/><path d="M10 8.2l1.6 1.6 3-3.2"/>'},
   guardian:{name:'Guardian',  line:'The guardian of these floors. A long fight in three phases.',
             d:'<path d="M2.8 12.5c3-4.6 6-6.8 9.2-6.8s6.2 2.2 9.2 6.8c-3 4.6-6 6.8-9.2 6.8s-6.2-2.2-9.2-6.8z"/><path d="M12 9.2v6.6M12 1.8v2.2M5.6 3.6l1.3 1.9M18.4 3.6l-1.3 1.9"/>'}
 };
@@ -197,7 +199,7 @@ function showMap(){
       pick=i;var a=nx[i];if(!a)return;
       tiles.forEach(function(b,j){b.setAttribute('aria-pressed',j===i?'true':'false')});
       about.textContent='';var k=kindOf(a.kind),bn=rowBand(t,a);
-      about.appendChild(h('b',{text:'Floor '+a.floor+' · '+k.name+(bn?' · '+bn:'')}));about.appendChild(doc.createTextNode(' '+(a.rule||k.line)));
+      about.appendChild(h('b',{text:'Floor '+a.floor+' · '+k.name+(bn?' · '+bn:'')}));about.appendChild(doc.createTextNode(' '+(a.kind==='dare'&&a.title?a.title+'. ':'')+(a.rule||k.line)));
     }
     nx.forEach(function(a,i){
       var k=kindOf(a.kind),b=h('button',{type:'button',class:'mbt-fl k-'+(KIND[a.kind]?a.kind:'fight')+(a.floor===floor&&inRun?' now':''),'aria-pressed':'false','aria-label':'Floor '+a.floor+', '+k.name},
@@ -400,7 +402,7 @@ function jumpBox(t,home){
     v=Math.round(num(v,f));f=jumpF=Math.max(1,Math.min(JMAX,v||1));if(!keep||String(f)!==inp.value)inp.value=String(f);
     var a=floorAt(t,f),k=kindOf(a.kind),bn=rowBand(t,a),hero=!!S().cls,base=heroFloor(t,f);
     kind.textContent='';kind.className='mbt-jkind k-'+(KIND[a.kind]?a.kind:'fight');
-    kind.appendChild(icon(a.kind));kind.appendChild(h('span',null,h('b',{text:'Floor '+f+' \u00b7 '+k.name+(bn?' \u00b7 '+bn:'')}),' '+(a.rule||k.line)));
+    kind.appendChild(icon(a.kind));kind.appendChild(h('span',null,h('b',{text:'Floor '+f+' \u00b7 '+k.name+(bn?' \u00b7 '+bn:'')}),' '+(a.kind==='dare'&&a.title?a.title+'. ':'')+(a.rule||k.line)));
     bHero.disabled=!(hero&&f>=9);bMade.disabled=!(base&&typeof t.startAt==='function');
     note.textContent=f<9?'Floors 1 to 8 are the story start, with the body still in pieces: use Rise on the title screen for those. A ready-made hero can start from floor 11.'
       :!hero?(f<11?'There is no hero with a class yet, and a ready-made one can start from floor 11.':'There is no hero with a class yet: take a ready-made one.')
@@ -413,7 +415,7 @@ function jumpBox(t,home){
   inp.addEventListener('input',function(){if(inp.value!=='')set(inp.value,true)});
   inp.addEventListener('change',function(){set(inp.value===''?f:inp.value)});
   box.appendChild(h('div',{class:'mbt-jrow'},stepB('\u221210',-10),stepB('\u22121',-1),inp,stepB('+1',1),stepB('+10',10),
-    btn('Next trial',function(){var x=near(isTrial);if(x)set(x)},false,{class:'mbt-step mbt-jgo'}),btn('Next guardian',function(){var x=near(function(k){return k==='guardian'});if(x)set(x)},false,{class:'mbt-step mbt-jgo'})));
+    btn('Next trial',function(){var x=near(isTrial);if(x)set(x)},false,{class:'mbt-step mbt-jgo'}),btn('Next dare',function(){var x=near(function(k){return k==='dare'});if(x)set(x)},false,{class:'mbt-step mbt-jgo mbt-jdare'}),btn('Next guardian',function(){var x=near(function(k){return k==='guardian'});if(x)set(x)},false,{class:'mbt-step mbt-jgo'})));
   box.appendChild(kind);box.appendChild(h('div',{class:'btns mbt-jacts'},bHero,bMade));box.appendChild(note);
   box.appendChild(h('p',{class:'mbt-note',text:'For testing only. Nothing is marked: the single-player save simply goes on from the floor you land on.'}));
   set(f);box._focus=inp;
@@ -617,7 +619,7 @@ function hudTick(){
 }
 function say(x){try{if(H.say)H.say.textContent=x}catch(e){}}
 /* (round 12) dares: MB.objective = null | {kind:'hunt'|'unscathed'|'holdout'|'protect', title, rule, state:'run'|'done'|'fail', t, dur, left, value, obj}.
-   An optional objective on a plain floor: the same band in the dare's own colour (.trialHud.dare), with the time, the ember's health or the harm taken;
+   (round 18) A dare is a floor of its own kind (floor kind 'dare'): the same band in the dare's own colour (.trialHud.dare), with the time, the ember's health, the besiegers fallen or the harm taken;
    once it is met or missed the outcome shows for a few seconds and the band goes. */
 var DKIND={hunt:'race',holdout:'survive',protect:'guard',unscathed:'ordeal'},dareOn=false,dareKey='',dareEnd=0,dareSaid='';
 try{window.MBDareBand=true}catch(e){} /* (round 13) the band carries a dare's title and outcome, so the rules put no title float in the arena */
@@ -632,11 +634,12 @@ function dareTick(d,now){
   var kind=DKIND[d.kind]||'ordeal';
   if(last.kind!==kind){last.kind=kind;H.ic.textContent='';H.ic.appendChild(icon(kind))}
   setTxt('k',H.kind,d.title||'Dare');setTxt('st',H.state,st==='clear'?'Met':st==='fail'?'Missed':'Dare');
-  setTxt('rule',H.rule,st==='clear'?'The mark rises and the drop is luckier.':st==='fail'?(d.why&&d.why!=='missed'?String(d.why).charAt(0).toUpperCase()+String(d.why).slice(1)+'. ':'')+'Nothing is lost. The floor goes on.':d.rule||'');
+  setTxt('rule',H.rule,st==='clear'?'The mark rises and the drop is luckier.':st==='fail'?(d.why&&d.why!=='missed'?String(d.why).charAt(0).toUpperCase()+String(d.why).slice(1)+'. ':'')+'Nothing is lost. '+(d.kind==='hunt'?'Finish it.':d.kind==='unscathed'?'Finish the floor.':d.kind==='holdout'?'Outlast the swarm.':'Fell the last of them.'):d.rule||'');
   var dur=num(d.dur),left=Math.max(0,num(d.left)),timed=dur>0&&!st&&(d.kind==='hunt'||d.kind==='holdout'),urgent=false,late=false;
   if(H.time.el.hidden!==!timed)H.time.el.hidden=!timed;
   if(timed){var drain=d.kind==='hunt';setTxt('tv',H.time.val,clock(left));setW('tw',H.time.fill,drain?left/dur:1-left/dur);setTxt('tl',H.time.lab,drain?'Time left':'Hold for');late=urgent=drain&&left<Math.max(4,dur*.25)}
-  if(!H.goal.el.hidden)H.goal.el.hidden=true;
+  var dg=d.kind==='protect'?num(d.goal):0;if(H.goal.el.hidden!==!(dg>0))H.goal.el.hidden=!(dg>0);
+  if(dg>0){var dv=Math.max(0,Math.min(dg,Math.round(num(d.value))));setTxt('gv',H.goal.val,dv+' / '+dg);setW('gw',H.goal.fill,dv/dg);setTxt('gl',H.goal.lab,'Fallen')}
   var o=d.obj,hasO=!st&&!!o&&num(o.maxHp)>0;
   if(H.obj.el.hidden!==!hasO)H.obj.el.hidden=!hasO;
   if(hasO){setTxt('ol2',H.obj.lab,o.name?String(o.name).replace(/^the\s+/i,''):'Ember');var f=Math.max(0,num(o.hp))/num(o.maxHp);setTxt('ov',H.obj.val,Math.ceil(f*100)+'%');setW('ow',H.obj.fill,f);if(f<.34)urgent=true;if(last.ol!==(f<.34)){last.ol=f<.34;H.obj.el.classList.toggle('low',f<.34)}}

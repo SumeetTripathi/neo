@@ -467,19 +467,21 @@ const ROOMS=[[],[['pillar',QB]],[['pillar',QA]],[['spikes',QE]],[['pillar',QC],[
 // levels 1-3 are bare; the crypt and the first trade levels bring in one thing at a time (pillars, spikes, braziers, pits); after that the room follows from the level number
 const roomOf=(n,tyrant)=>n<3?0:n<12?[1,2,3,4,2,5,8,7,6][n-3]:tyrant?8:(n*7+2)%12;
 const cap1=x=>x[0].toUpperCase()+x.slice(1),an=w=>(/^[aeiou]/i.test(w)?'an ':'a ')+w;
-function levelDef(n,fk){
+function levelDef(n,fk,dk){
   const bi=bandOf(n+1),B=bandAt(bi);
   if(n<LEVELS.length){const L=LEVELS[n];return{title:L.title,hint:L.hint,kind:L.boss,spec:SPEC[L.boss],name:SPEC[L.boss].name,hue:100,waves:0,mods:[],room:roomOf(n),floorKind:floorKind(n),band:bi,bandName:B.name,handicap:null,door:null}}
   const N=n+1,area=[B.name,B.hue],tyrant=N%10===0,kind=tyrant?'hollow':POOL[(n*5+3)%POOL.length],base=SPEC[kind];
   // fk: what kind of floor this is (see floorKind). The Onslaught and the Vigil have no monster of their own; the monster of a race comes alone and enraged, with TK.raceHp of its health.
   if(tyrant||!FKINDS.includes(fk))fk=floorKind(n);
-  const open=fk==='survive'||fk==='guard',waves=open||fk==='race'?0:wavesOf(n),mods=open?[]:modsOf(n,kind,tyrant),handicap=fk==='ordeal'?handicapOf(n)||HCAPS[n%HCAPS.length]:null;
-  let hp=GENHP[kind]*genMul(n)*(tyrant?TYRHP*(n>=59?TYRLATE:1)*(n>=109?APEXHP:1):1)*[1,.8,.68][waves]*(fk==='race'?TK.raceHp:1)*(n>=100&&!tyrant?APEXORD:1);for(const k of mods)hp*=MODHP[k]||1;
+  // (round 18) a dare floor: `dare` is its kind. The Rush and the Ember have no monster of their own (open, as the Onslaught and the Vigil); the Quarry and Clean Hands are fought against the floor's monster alone, with a share of its health.
+  const dare=fk==='dare'?(DARES.kinds.includes(dk)?dk:dareOf(n)||DARES.kinds[n%4]):null;
+  const open=fk==='survive'||fk==='guard'||dare==='holdout'||dare==='protect',waves=open||fk==='race'||dare?0:wavesOf(n),mods=open?[]:modsOf(n,kind,tyrant),handicap=fk==='ordeal'?handicapOf(n)||HCAPS[n%HCAPS.length]:null;
+  let hp=GENHP[kind]*genMul(n)*(tyrant?TYRHP*(n>=59?TYRLATE:1)*(n>=109?APEXHP:1):1)*[1,.8,.68][waves]*(fk==='race'?TK.raceHp:1)*(dare==='hunt'?DARES.huntHp:dare==='unscathed'?DARES.handsHp:1)*(n>=100&&!tyrant?APEXORD:1);for(const k of mods)hp*=MODHP[k]||1;
   const name=tyrant?'Tyrant of '+area[0].replace('The ',''):(mods[0]?cap1(mods[0])+' ':'')+PRE[n%10]+' '+base.name.replace('The ','')+(mods[1]?', '+cap1(mods[1]):'');
   const spec={...base,ai:kind,crown:tyrant?1:0,name,hp:Math.round(hp),col:tyrant?'#8c2f39':TINT[(n*3)%10],r:base.r+(tyrant?6:2)};
-  let room=roomOf(n,tyrant);if(fk==='guard'&&[4,7,10,11].includes(room))room-=2; // the lamp stands in the middle of the room: nothing else may
-  return{title:area[0],hint:tyrant?'A tyrant holds this floor.':isTrial(fk)?(fk==='ordeal'?HRULE[handicap]:TRIALS[fk].rule):fk==='cross'?'Behind it, two doors.':N===50?'':waves>1?'Two packs come first. Then it does.':waves?'Its pack comes first. Then it does.':'Stronger than the last. So are you.',
-    kind,spec,name:open?TRIALS[fk].title:name,hue:area[1],waves,mods,room,floorKind:fk,band:bi,bandName:B.name,handicap,door:null};
+  let room=roomOf(n,tyrant);if((fk==='guard'||dare==='protect')&&[4,7,10,11].includes(room))room-=2; // the lamp (the ember) stands in the middle of the room: nothing else may
+  return{dare,open,title:area[0],hint:tyrant?'A tyrant holds this floor.':dare?DARES.titles[dare]+'. '+DARES.rules[dare]:isTrial(fk)?(fk==='ordeal'?HRULE[handicap]:TRIALS[fk].rule):fk==='cross'?'Behind it, two doors.':N===50?'':waves>1?'Two packs come first. Then it does.':waves?'Its pack comes first. Then it does.':'Stronger than the last. So are you.',
+    kind,spec,name:dare&&open?DARES.titles[dare]:open?TRIALS[fk].title:name,hue:area[1],waves,mods,room,floorKind:fk,band:bi,bandName:B.name,handicap,door:null};
 }
 // a small, weaker copy of a pool monster: wave packs and what a splitting boss sheds
 function lesserSpec(kind,n,hp){const base=SPEC[kind];return{...base,ai:base.ai||kind,name:'Lesser '+base.name.replace('The ',''),r:Math.round(base.r*.72),hp:Math.max(6,Math.round(hp))}}
@@ -642,12 +644,13 @@ const CL=()=>MP.on&&MP.role==='client'&&!VS;
 // whom a monster fights: you; in multiplayer the nearest hero standing (the host decides)
 const foe=m=>MP.on?mpFoe(m):P;
 /* ---------- settings, events and run counters, shared with extras.js through MB ---------- */
-const SET={music:.6,sfx:.8,haptic:1,btn:1,left:false,gfx:'high',hints:true,testUnlock:false,res:1,ui:1,camDist:'standard',shake:true,lock:(()=>{try{return matchMedia('(pointer:coarse)').matches}catch(e){return false}})()}; // lock (round 15): the soft target lock; on by default where the first pointer is a finger // camDist: how far the camera stands (the view's; near, standard, far); shake: the screen shakes on heavy blows // res: render scale (0.5 to 1); ui: interface scale (0.8 to 1.5); // testUnlock: every checkpoint up to floor 201 counts as reached (for trying late content)
+const SET={music:.6,sfx:.8,haptic:1,btn:1,left:false,gfx:'high',hints:true,testUnlock:false,res:1,ui:1,camDist:'standard',cam:'above',shake:true,lock:(()=>{try{return matchMedia('(pointer:coarse)').matches}catch(e){return false}})()}; // lock (round 15): the soft target lock; on by default where the first pointer is a finger // camDist: how far the camera stands (the view's; near, standard, far); shake: the screen shakes on heavy blows // res: render scale (0.5 to 1); ui: interface scale (0.8 to 1.5); // testUnlock: every checkpoint up to floor 201 counts as reached (for trying late content)
 // the valid form of a setting, or undefined when the key or the value makes no sense
 function setClean(k,v){
   if(k==='music'||k==='sfx'||k==='haptic'||k==='btn'){if(typeof v==='string'&&v.trim()!=='')v=+v;if(typeof v!=='number'||!isFinite(v))return;return k==='btn'?Math.max(.8,Math.min(1.4,v)):Math.max(0,Math.min(1,v))}
   if(k==='left'||k==='hints'||k==='testUnlock'||k==='shake'||k==='lock')return typeof v==='boolean'?v:undefined;
   if(k==='camDist')return v==='near'||v==='standard'||v==='far'?v:undefined;
+  if(k==='cam')return v==='above'||v==='behind'?v:undefined; // (round 18) the camera: the tilted view from above, or from behind the hero (the 3D view's; nothing in the 2D fallback or in versus)
   if(k==='res'||k==='ui'){if(typeof v==='string'&&v.trim()!=='')v=+v;if(typeof v!=='number'||!isFinite(v))return;return k==='res'?Math.max(.5,Math.min(1,v)):Math.max(.8,Math.min(1.5,v))}
   if(k==='gfx')return v==='high'||v==='low'||v==='ultra'?v:undefined;
 }
@@ -661,21 +664,26 @@ const act2=()=>S.level>=8,cls=()=>act2()?S.cls:null,pw=n=>!!S.cls&&S.level-8>=n;
 const ADV={berserker:{d:1.5,c:1.6},sharpshooter:{d:1.75},reaper:{d:2},archmage:{k:.5},champion:{d:1.5,hp:6},duelist:{c:1.5,s:1.15},nightblade:{d:1.6},phantom:{k:.4,s:1.1},inquisitor:{d:1.6}};
 const adv=k=>(ADV[S.adv]||{})[k];
 /* ---------- round 14: the frame (stat points). Three points come with every floor cleared since the class was taken; five stats to put them in ---------- */
-// The tower keeps pace with an even frame: par = base + budget/5 in every stat is the hero of before round 14, exactly. What a stat gives is ((stat/par+1)/2)^e, so it is the
-// same share at every height: everything in one stat (five times par) gives 3^e, nothing in it (late in the climb) about 0.55^e. auto: the points are spread evenly (every stat at par).
+// (round 18) Absolute growth. A stat stands at own = (auto x par + v) / ((auto + 1) x base) times the bare body, v = base + points placed, par = base + budget/5 (the even line of the floor): the body mends by itself as it climbs
+// (`auto` parts, FR.auto = 2) and the points are the third part, the player's own. A point placed is always a gain, and the frame screen shows what the stat gives in all ("Damage +38%"), never a loss.
+// The Spire's monsters grow floor by floor as an even frame grows (par / base). So against the floor a stat counts frF = own / spire = (auto x par + v) / ((auto + 1) x par), to the power e: the even frame
+// ("Keep it even for me", old saves, seasoned heroes) is exactly the hero every table since round 7 was tuned with: the baseline. Everything in one stat is (auto + 5) / (auto + 1) = 2.33 late in the climb, a stat with
+// nothing in it auto / (auto + 1) = 0.67, of which the body makes up `under` (half) by itself: 0.83. The exponents are set so that the first is about a fifth faster or sturdier and the second costs less than the first gives (round 14: ((v/par+1)/2)^e, 3 and 0.55, larger effects).
 // e: dmg (Sinew: all damage of the hero's own), as / mv / dash (Nerve: attack speed, pace, dash recharge), hp (Marrow), mana / cd (Breath: the pool, skill recharge), find (Omen: morsels).
 // Omen above par: telling blows (tell x (f^2-1), at most tellMax; tellK times the damage) and more rolls for a drop; below par: glancing blows (glance x (1-f^2); glanceK). Not in versus.
-const FR={ids:['sinew','nerve','marrow','breath','omen'],names:['Sinew','Nerve','Marrow','Breath','Omen'],per:3,base:6,e:{dmg:.45,as:.4,mv:.12,dash:.2,hp:.5,mana:.35,cd:.3,find:.8},tell:.12,tellMax:.5,tellK:1.5,glance:.25,glanceK:.7,more:1.5,
-  text:['Everything you do hits harder: blows, bolts and skills alike.','You attack faster, move a little faster, and your dash is ready sooner.','More health.','A deeper mana pool, and skills that recharge sooner.','Telling blows that hit half again as hard, better drops and more morsels. Below the even line some of your blows only glance.']};
+const FR={ids:['sinew','nerve','marrow','breath','omen'],names:['Sinew','Nerve','Marrow','Breath','Omen'],per:3,base:6,auto:2,under:.5,e:{dmg:.42,as:.4,mv:.1,dash:.2,hp:.235,mana:.35,cd:.3,find:.8},tell:.34,tellMax:.45,tellK:1.5,glance:1,glanceK:.7,more:2.25,
+  text:['Everything you do hits harder: blows, bolts and skills alike.','You attack faster, move a little faster, and your dash is ready sooner.','More health.','A deeper mana pool, and skills that recharge sooner.','Telling blows that hit half again as hard, better drops and more morsels. An Omen that falls behind the Spire lets some blows glance.']};
 const frNew=()=>({auto:true,asked:false,p:[0,0,0,0,0]});
 const frBudget=(lv=S.level)=>S.cls?FR.per*Math.max(0,lv-8):0;
 const frSpent=()=>S.sp.p[0]+S.sp.p[1]+S.sp.p[2]+S.sp.p[3]+S.sp.p[4];
 const frLeft=()=>S.sp.auto?0:Math.max(0,frBudget()-frSpent());
 const frPar=()=>FR.base+frBudget()/5;
-const frF=i=>!S.sp||S.sp.auto||VS||!S.cls||S.level<8?1:((FR.base+S.sp.p[i])/frPar()+1)/2;
+const frF=i=>{if(!S.sp||S.sp.auto||VS||!S.cls||S.level<8)return 1;const r=(FR.auto*frPar()+FR.base+S.sp.p[i])/((FR.auto+1)*frPar());return r>=1?r:1-(1-r)*FR.under};
+// what stat i gives over the bare body (the hero's own, absolute), and what the Spire's monsters of this floor are built for
+const frSpire=()=>frPar()/FR.base,frOwn=i=>!S.sp||!S.cls?1:frF(i)*frSpire();
 const frK=(i,e)=>{const f=frF(i);return f===1?1:Math.pow(f,e)};
 // the chance that a blow of mine is a telling one (> 0) or a glancing one (< 0)
-const frTell=()=>{const f=frF(4);return f>1?Math.min(FR.tellMax,FR.tell*(f*f-1)):f<1?-FR.glance*(1-f*f):0};
+const frTell=()=>{const f=frF(4);return f>1?Math.min(FR.tellMax,FR.tell*(f-1)):f<1?-FR.glance*(1-f):0};
 // more points placed than the floor gives (a save from higher up, a hand-edited one): the largest stats give them back
 function frFix(){const s=S.sp;if(!s||!Array.isArray(s.p)||s.p.length!==5){S.sp=frNew();return}for(let i=0;i<5;i++)s.p[i]=Math.max(0,Math.min(30000,Math.floor(+s.p[i])||0));let over=frSpent()-frBudget();
   while(over>0){let j=0;for(let i=1;i<5;i++)if(s.p[i]>s.p[j])j=i;const k=Math.min(s.p[j],Math.max(1,Math.ceil(over/5)));if(k<=0)break;s.p[j]-=k;over-=k}}
@@ -685,10 +693,14 @@ const frIn=v=>{const s=frNew();if(Array.isArray(v)&&v.length===7&&v.every(x=>Num
 const frOut=()=>[S.sp.auto?1:0,S.sp.asked?1:0,...S.sp.p];
 // what MB.frame hands out: {auto, asked, budget, left, par, stats:[{id, name, text, value, points, f, lines:[...]}]}
 const frPct=k=>(k>=1?'+':'')+Math.round((k-1)*100)+'%';
-function frLines(i){const E=FR.e,f=frF(i);if(i===0)return['Damage '+frPct(Math.pow(f,E.dmg))];if(i===1)return['Attack speed '+frPct(Math.pow(f,E.as)),'Pace '+frPct(Math.pow(f,E.mv)),'Dash recharge '+frPct(Math.pow(f,E.dash))];
+function frLines(i){const E=FR.e,f=frOwn(i);if(i===0)return['Damage '+frPct(Math.pow(f,E.dmg))];if(i===1)return['Attack speed '+frPct(Math.pow(f,E.as)),'Pace '+frPct(Math.pow(f,E.mv)),'Dash recharge '+frPct(Math.pow(f,E.dash))];
   if(i===2)return['Health '+frPct(Math.pow(f,E.hp))];if(i===3)return['Mana '+frPct(Math.pow(f,E.mana)),'Skill recharge '+frPct(Math.pow(f,E.cd))];
-  const t=frTell();return[t>0?'Telling blows '+Math.round(t*100)+'%':t<0?'Glancing blows '+Math.round(-t*100)+'%':'No telling or glancing blows','Morsels '+frPct(Math.pow(f,E.find))+(f>1?', luckier drops':'')]}
-function frInfo(){if(!S.cls||!S.sp)return null;const par=frPar();return{auto:S.sp.auto,asked:S.sp.asked,budget:frBudget(),left:frLeft(),par,per:FR.per,stats:FR.ids.map((id,i)=>({id,name:FR.names[i],text:FR.text[i],points:S.sp.auto?frBudget()/5:S.sp.p[i],value:S.sp.auto?Math.round(par):FR.base+S.sp.p[i],f:frF(i),lines:frLines(i)}))}}
+  const t=frTell();return['Morsels '+frPct(Math.pow(f,E.find)),t>0?'Telling blows '+Math.round(t*100)+'%, luckier drops':t<0?'Glancing blows '+Math.round(-t*100)+'%':'Level with the Spire']}
+// the next point in stat i: what the first line reads afterwards (so a card can say what a point is worth)
+function frNext(i,n){const E=FR.e,k=[E.dmg,E.as,E.hp,E.mana,E.find][i],p=S.sp.p[i];S.sp.p[i]=p+n;const o=frOwn(i);S.sp.p[i]=p;return['Damage ','Attack speed ','Health ','Mana ','Morsels '][i]+frPct(Math.pow(o,k))}
+// where a stat stands against the floor: 1 ahead of the Spire, -1 behind it, 0 level (within 2%)
+const frSide=i=>{const f=frF(i);return f>1.02?1:f<.98?-1:0};
+function frInfo(){if(!S.cls||!S.sp)return null;const par=frPar();return{auto:S.sp.auto,asked:S.sp.asked,budget:frBudget(),left:frLeft(),par,per:FR.per,stats:FR.ids.map((id,i)=>({id,name:FR.names[i],text:FR.text[i],points:S.sp.auto?frBudget()/5:S.sp.p[i],value:S.sp.auto?Math.round(par):FR.base+S.sp.p[i],f:frF(i),own:frOwn(i),side:frSide(i),lines:frLines(i)})),spire:frSpire(),growth:true}}
 // a stat has changed: the body follows at once (health keeps its share, mana its amount)
 function frApply(){if(P&&S.cls&&act2()){const k=P.maxHp?P.hp/P.maxHp:1,m=bodyHp();if(m!==P.maxHp){P.maxHp=m;P.hp=Math.max(P.hp>0?1:0,Math.min(m,Math.round(m*k)))}P.maxMana=manaMax();if(P.mana>manaRoom())P.mana=manaRoom()}emit('frame',frInfo());hud()}
 function frSet(o){ // MB.frameSet({auto}|{add:[i,n]}|{reset:true}|{spread:true}|{asked:true}) -> the new MB.frame, or null when it cannot be done (no class, versus)
@@ -705,9 +717,9 @@ let frStepN=1;
 function frameScreen(done){
   const s=S.sp,I=frInfo(),left=I.left,again=()=>frameScreen(done),step=Math.min(frStepN,Math.max(1,left));
   show({wide:true,list:matchMedia('(max-width:600px),(max-height:500px)').matches,cls:'framePanel',kick:'Your frame · floor '+(S.level+1)+' · '+(s.auto?'spread evenly for you':left?left+(left>1?' points':' point')+' to place':'every point placed'),title:s.auto?'An even frame':'Shape your frame',
-    body:(matchMedia('(max-width:600px),(max-height:500px)').matches?'':FR.per+' points come with every floor. ')+'The Spire keeps pace with an even frame: '+Math.round(I.par)+' in every stat on this floor. A stat above that line gives more than the Spire expects, a stat below it gives less.'+(s.auto?' Yours is kept even for you.':''),
+    body:(matchMedia('(max-width:600px),(max-height:500px)').matches?'':FR.per+' points come with every floor, and every point makes you stronger for good. ')+'The Spire grows too: the monsters of this floor are built for '+Math.round(I.par)+' in every stat.'+(s.auto?' Yours is kept level with it for you.':' Go past that in what you fight with.'),
     keys:s.auto?'':'Pick a stat to put '+(step>1?step+' points':'a point')+' into it.'+(left?'':' Nothing is left to place. Start over takes every point back, so you can move them.'),
-    cards:I.stats.map((st,i)=>({title:st.name+' · '+st.value,sub:st.lines.join(' · '),col:st.f>1.0001?'#7fd66b':st.f<.9999?'#ff8a4c':'',cls:'frCard',data:{fr:st.id},body:st.text,fn:()=>{if(!s.auto&&left>0)frSet({add:[i,step]});again()}})),
+    cards:I.stats.map((st,i)=>({title:st.name+' · '+st.value,sub:st.lines.join(' · '),col:st.side>0?'#7fd66b':st.side<0?'#ff8a4c':'',cls:'frCard',data:{fr:st.id,side:st.side>0?'ahead':st.side<0?'behind':'level'},body:st.text+(s.auto?'':left>0?' With '+(step>1?step+' more points: ':'one more point: ')+frNext(i,step)+'.':'')+(st.side>0?' Ahead of the Spire.':st.side<0?' Behind the Spire.':''),fn:()=>{if(!s.auto&&left>0)frSet({add:[i,step]});again()}})),
     btns:[['Done',()=>{s.asked=true;if(S.mode==='play'||S.mode==='clear')save(S.level);done()}],
       ...(s.auto?[['Place the points myself',()=>{frSet({auto:false});again()}]]:[
         ...(left>1?[[frStepN===1?'Place 5 at a time':frStepN===5?'Place 25 at a time':'Place 1 at a time',()=>{frStepN=frStepN===1?5:frStepN===5?25:1;again()}]]:[]),
@@ -717,7 +729,7 @@ function frameScreen(done){
 // the reward flow asks once what kind of player this is, and afterwards shows the frame whenever points wait
 function frameAsk(next){
   const s=S.sp;if(!S.cls||!s||VS||frBudget()<=0)return next();
-  if(!s.asked)return show({soft:true,cls:'framePanel',kick:'Your frame · '+frBudget()+' points',title:'A body to shape',body:'From here every floor gives you '+FR.per+' points for your frame: Sinew (damage), Nerve (speed), Marrow (health), Breath (mana and skills) and Omen (luck). An even frame is what the Spire expects of you; leaning into a stat puts you ahead in it and behind in the others. You can change your mind at any time from the pause screen.',
+  if(!s.asked)return show({soft:true,cls:'framePanel',kick:'Your frame · '+frBudget()+' points',title:'A body to shape',body:'From here every floor gives you '+FR.per+' points for your frame: Sinew (damage), Nerve (speed), Marrow (health), Breath (mana and skills) and Omen (luck). Every point is strength you keep. The Spire grows as you climb, as fast as a frame that is kept even: keep level with it, or put more into what you fight with and get ahead there. You can take every point back and place it again at any time from the pause screen.',
     btns:[['Keep it even for me',()=>{frSet({auto:true});next()}],['Place the points myself',()=>{frSet({auto:false});frameScreen(next)}]]});
   if(!s.auto&&frLeft()>0)return frameScreen(next);
   next();
@@ -1244,7 +1256,8 @@ function hurtP(d,src){
   if(P.plates>0&&S.apex==='stone'){if(d>blow(0)){plateBreak();d=Math.round(d*AX.stone.leak);if(d<1)return}else d=Math.max(1,Math.round(d*(1-AX.stone.chip*P.plates)))} // a plate breaks a heavy blow: only `leak` of it reaches you; a light one gets through
   if(P.stoneT>0)d=Math.ceil(d/2);
   if(XF)d=xfBlow(d);
-  ST.dmgTaken+=Math.max(0,Math.min(d,P.hp));P.hp-=d;P.inv=1;S.shake=.3;S.stop=.06;comboEnd();if(XF)xfEv('wound');if(P.revT>0)P.revT=0; // (a wound breaks off the raising of an ally)if(TR&&TR.kind==='guard'&&TR.obj&&!CL())for(let i=0;i<TK.vigWound;i++)lampHit(TR.obj); // (round 13) a keeper's wound is the lamp's
+  ST.dmgTaken+=Math.max(0,Math.min(d,P.hp));P.hp-=d;P.inv=1;S.shake=.3;S.stop=.06;comboEnd();if(XF)xfEv('wound');if(P.revT>0)P.revT=0; // (a wound breaks off the raising of an ally)
+  if(TR&&TR.kind==='guard'&&TR.obj&&!CL())for(let i=0;i<TK.vigWound;i++)lampHit(TR.obj); // (round 13) a keeper's wound is the lamp's. (round 18: since round 15 this stood behind the comment above, on one line with it, and did nothing)
   const saved=P.hp<=0&&S.adv==='saint'&&!P.saved;haptic(P.hp>0||saved?70:[120,60,320]);if(has('touch'))floats.push({x:P.x,y:P.y-44,txt:'-'+d,life:.8,c:'#ff5b6e'});puff(P,has('skin')?'#b8263d':'#e7dfcd',8);SND.hurt();hud();
   if(CL())mpQ(['vp']);else vamp();
   if(saved){P.saved=true;P.hp=Math.ceil(P.maxHp/2);P.inv=2;hud();shock(140,3);floats.push({x:P.x,y:P.y-52,txt:'Saved',life:1.3,c:'#d6a544'});SND.skill('healer')}
@@ -1446,6 +1459,7 @@ const mireAt=e=>{for(const o of obstacles)if(o.kind==='mire'&&Math.hypot(o.x-e.x
 function playerStep(dt){
   const c=cls(),spd=(S.L&&S.L.area==='fen'&&!(P.dashT>0)&&mireAt(P)?ARENA.mireK:1)*({ranger:245,tank:195,assassin:255,fighter:225}[c]||215)*(c?frK(1,FR.e.mv)*(1+.06*S.b.fleet)*(adv('s')||1)*(1+eqv('mv')/100)*(P.fleetT>0?1.4:1)*(P.haste>0?1+AX.storm.mv*P.haste:1)*(P.pdT>0&&MP.on?(VS?PD.hasteVs:PD.hasteK):1)*(VS&&VP.spurT>0?VSK.spur:1):1);
   let mx=(keys.right?1:0)-(keys.left?1:0)+joy.x,my=(keys.down?1:0)-(keys.up?1:0)+joy.y;
+  {const yw=VS?0:+MB.viewYaw||0;if(yw&&(mx||my)){const c=Math.cos(yw),s=Math.sin(yw),x=mx*c+my*s,y=my*c-mx*s;mx=x;my=y}} // (round 18) the camera that follows from behind: the stick and the keys are read in its frame ("up" is away from it)
   if(VS){if(!VP.hold&&P.atk>0&&c&&!melee(c)){mx*=VSK.shootSlow;my*=VSK.shootSlow}if(VP.hold){mx=my=0;want.dash=false}else if(P.vSlow>0){const l0=Math.hypot(mx,my),k=l0>1?.5/l0:.5;mx*=k;my*=k}}
   const l=Math.hypot(mx,my);if(l>1){mx/=l;my/=l}
   {const ix=P.ix||0,iy=P.iy||0,k=1-Math.exp(-dt/(Math.hypot(mx,my)>Math.hypot(ix,iy)?.05:.035));P.ix=ix+(mx-ix)*k;P.iy=iy+(my-iy)*k;if(Math.abs(P.ix)<.012)P.ix=0;if(Math.abs(P.iy)<.012)P.iy=0;mx=P.ix;my=P.iy}
@@ -1860,10 +1874,12 @@ function bandAt(i){
 }
 // Floor kinds. 1-8 the root, 9-12 plain fights, every tenth floor its guardian. Of the other nine floors in each ten, three are trials (TSLOT: never the ninth, never two side by side).
 // The trials come in a fixed order: the first five one of each kind (floors 13, 16, 18, 21, 24), after that a walk through the five kinds that never repeats one twice running.
-const TKIND=['survive','race','guard','cross','ordeal'],TSLOT=[[2,5,8],[3,6,8],[1,4,7]],FKINDS=['fight','survive','guard','race','ordeal','cross'];
+const TKIND=['survive','race','guard','cross','ordeal'],TSLOT=[[2,5,8],[3,6,8],[1,4,7]],FKINDS=['fight','survive','guard','race','ordeal','cross','dare'];
 const trialIdx=N=>{const d=Math.floor((N-1)/10),j=TSLOT[d%3].indexOf(N%10);return j<0?-1:3*(d-1)+j};
 const trialK=i=>i<5?i:(i*2+Math.floor(i/5))%5;
-function floorKind(n){const N=n+1;if(N<=8)return'root';if(N%10===0)return'guardian';if(N<13)return'fight';const i=trialIdx(N);return i<0?'fight':TKIND[trialK(i)]}
+// (round 18) a dare is a floor of its own kind: every plain floor with n % 3 == 0 from floor 13, except the floor behind a crossroads (that one is the door's).
+function floorKind(n){const N=n+1;if(N<=8)return'root';if(N%10===0)return'guardian';if(N<13)return'fight';const i=trialIdx(N);if(i>=0)return TKIND[trialK(i)];
+  if(n%3===0){const j=trialIdx(N-1);if(!(j>=0&&TKIND[trialK(j)]==='cross'))return'dare'}return'fight'}
 const isTrial=k=>k==='survive'||k==='guard'||k==='race'||k==='ordeal';
 // how many trials of the same kind came before trial i (so the ordeals walk through their handicaps and the crossroads through their doors)
 const sameMemo=new Map();
@@ -1905,7 +1921,7 @@ let DOORS=null;
 const doorInfo=id=>({id,title:DOOR[id].title,risk:DOOR[id].risk,reward:DOOR[id].reward});
 function towerAt(N){
   N=Math.max(1,Math.min(9999,Math.floor(+N)||1));const k=floorKind(N-1),bi=bandOf(N),b=bandAt(bi),h=k==='ordeal'?handicapOf(N-1):null;
-  return{floor:N,kind:k,band:bi,bandName:b.name,hue:b.hue,handicap:h,rule:k==='ordeal'?HRULE[h]:isTrial(k)?TRIALS[k].rule:k==='cross'?'Two doors wait behind this floor.':''};
+  return{floor:N,kind:k,band:bi,bandName:b.name,hue:b.hue,handicap:h,dare:k==='dare'?dareOf(N-1):null,title:k==='dare'?DARES.titles[dareOf(N-1)]:isTrial(k)?TRIALS[k].title:'',rule:k==='ordeal'?HRULE[h]:isTrial(k)?TRIALS[k].rule:k==='cross'?'Two doors wait behind this floor.':k==='dare'?DARES.rules[dareOf(N-1)]:''};
 }
 // what is kept apart from the run: the highest floor ever cleared on this device, and the checkpoints reached (floors 11, 21, 31...)
 const TWR={best:0,cp:[1]};
@@ -2663,54 +2679,63 @@ function finish(){
   if(FN.state==='play'&&(!MP.on||FN.by===me)&&FN.t>=FIN.min){if(CL())mpQ(['fin',FN.id]);else finEnd(true);return true}
   if(FN.state==='play'&&MP.on&&FN.by!==me&&!FN.join.includes(me)){if(CL()){if(!FN._asked){FN._asked=true;mpQ(['fin',FN.id])}}else finJoin(me);return true}
   return false}
-// --- dares: an optional objective on about one plain fight floor in three from floor 13 (never a trial, a crossroads, a tenth floor or a floor changed by a door). Met, it raises the mark and the drop is luckier; missed, nothing is lost.
-const DARES={kinds:['hunt','unscathed','holdout','protect'],titles:{hunt:'The Quarry',unscathed:'Clean Hands',holdout:'The Rush',protect:'The Ember'},dur:{hunt:16,unscathed:0,holdout:14,protect:0},
-  rules:{hunt:'A branded runner crosses this floor. Bring it down within 16 seconds.',unscathed:'Clear this floor without taking a single wound.',holdout:'A swarm comes with it. Stay above half your health for 14 seconds.',protect:'Keep the ember alight until the floor is cleared.'},
-  quarryHp:.2,ember:5,emberMp:2,siegeN:3,siegeGap:5,rushGap:2.4,rushN:3};
+// --- dares (round 18: floors of their own). About one plain floor in three from floor 13 is a dare floor (floorKind 'dare'; never a trial, a crossroads, a tenth floor or the floor behind a crossroads), the four kinds in turn.
+// A dare floor is no fight with something laid over it: it is the dare. The Quarry: the floor's monster comes alone, marked, quicker and with `huntHp` of its health; brought down inside the clock the dare is met, after it the quarry
+// turns at bay (enraged) and has to be finished all the same. Clean Hands: the monster alone with `handsHp` of its health; the first wound loses the dare. The Rush: no monster of the floor; a swarm for `dur` seconds, and the floor
+// is cleared when the time is up (met when nobody fell below half). The Ember: no monster of the floor; `siegeN` besiegers come for the ember, the floor is cleared when the last has fallen (met when the ember still burns).
+// The floor is always cleared by playing it through; a dare that is met raises the mark and makes the drop luckier, a missed one costs nothing. No packs, no elite and no hazard of the land on a dare floor.
+const DARES={kinds:['hunt','unscathed','holdout','protect'],titles:{hunt:'The Quarry',unscathed:'Clean Hands',holdout:'The Rush',protect:'The Ember'},dur:{hunt:12,unscathed:0,holdout:14,protect:0},
+  rules:{hunt:'This floor\'s monster is a quarry: alone, quick and marked. Bring it down within 12 seconds, before it turns at bay.',unscathed:'Its monster comes alone. Clear this floor without taking a single wound.',holdout:'No monster holds this floor: a swarm comes. Stay above half your health for 14 seconds.',protect:'Besiegers come for the ember. Keep it alight until the last of them has fallen.'},
+  huntHp:.6,huntSpd:1.1,handsHp:.75,ember:5,emberMp:2,siegeN:6,siegeGap:2.6,rushGap:2.4,rushN:3,rushBig:2};
 let DRE=null;
 const dareOf=n=>n>=12&&n%3===0?DARES.kinds[Math.floor(n/3)%4]:null;
 const OBJ=()=>TR&&TR.obj||(DRE&&DRE.state==='run'&&DRE.obj)||null;
 function dareMake(L,n){
-  if(VS||n<12||tenth(n)||L.floorKind!=='fight'||L.door||!S.cls||!R12())return null;
-  const o=CL()?MP.over:window.__mb&&window.__mb.over,f=o&&o.dare,k=f==='none'?null:DARES.kinds.includes(f)?f:dareOf(n);if(!k)return null;
-  const d={kind:k,title:DARES.titles[k],rule:DARES.rules[k],state:'run',t:0,dur:DARES.dur[k],left:DARES.dur[k],value:0,goal:0,obj:null,pk:0,nextT:1.5,d0:ST.dmgTaken,q:null,pulse:0};
-  if(k==='protect'){if([4,7,10,11].includes(L.room))L.room-=2;const hp=DARES.ember+DARES.emberMp*(MP.on?Math.max(0,MP.cnt-1):0);d.obj={x:W/2,y:H/2,r:20,hp,maxHp:hp,flash:0,name:'The Ember'};d.nextT=3}
-  L.hint=d.title+'. '+d.rule;return d}
-function dareEv(state){const d=DRE;emit('objective',{kind:d.kind,state,title:d.title,rule:d.rule,dur:d.dur,why:d.why||''})}
+  if(VS||n<12||tenth(n)||L.floorKind!=='dare'||!L.dare||L.door||!S.cls)return null;
+  const k=L.dare,d={kind:k,title:DARES.titles[k],rule:DARES.rules[k],state:'run',t:0,dur:DARES.dur[k],left:DARES.dur[k],value:0,goal:0,obj:null,pk:0,nextT:1,d0:ST.dmgTaken,q:null,pulse:0,open:!!L.open,over:false,floor:true};
+  if(k==='protect'){const hp=DARES.ember+DARES.emberMp*(MP.on?Math.max(0,MP.cnt-1):0);d.obj={x:W/2,y:H/2,r:20,hp,maxHp:hp,flash:0,name:'The Ember'};d.nextT=2;d.goal=DARES.siegeN+(MP.on?mpPack():0)}
+  return d}
+function dareEv(state){const d=DRE;emit('objective',{kind:d.kind,state,title:d.title,rule:d.rule,dur:d.dur,why:d.why||'',floor:true})}
 function dareEnd(state,why){
   const d=DRE;if(!d||d.state!=='run')return;d.state=state;const ok=state==='done';d.why=ok?'':why||'missed';
   if(!window.MBDareBand)floats.push({x:W/2,y:H/2-110,txt:d.title+(ok?': met':': '+d.why),life:2,c:ok?'#7fd66b':'#ff8a4c',big:1.4}); // (round 13) with the band of tower.js on the page the band says it, and no title floats over the top of the screen
  if(ok)sfx(660,.3,'triangle',.2,1320);else sfx(240,.3,'sawtooth',.16,120);
   if(d.kind==='protect'&&!CL())for(const m of mons)if(m.siege)m.siege=false; // the besiegers turn on the heroes
+  if(d.kind==='hunt'&&!ok)for(const m of mons)m.quarry=false;
+  if(d.kind==='hunt'&&!ok&&!CL()&&boss&&boss.hp>0){boss.rage=true;floats.push({x:boss.x,y:boss.y-boss.r-18,txt:'At bay',life:1.4,c:'#ff5b6e'})} // the quarry that was not caught in time turns on its hunters
   dareEv(state)}
 // damage the party has taken since the last look (alone: mine; the host also sees the others' health fall)
 function dareHurt(d){let v=ST.dmgTaken-d.d0;d.d0=ST.dmgTaken;if(MP.on)for(const r of MP.remotes){const h=r.P.hp;if(!r.away&&r._dh!==undefined&&h<r._dh-.01)v+=r._dh-h;r._dh=h}return v}
 const dareLow=()=>{if(P.hp<P.maxHp/2&&!MP.away)return true;if(MP.on)for(const r of MP.remotes)if(!r.away&&r.P.maxHp>1&&r.P.hp<r.P.maxHp/2)return true;return false};
 function dareStep(dt){
   const d=DRE,o=d.obj;if(o&&o.flash>0)o.flash-=dt;
-  if(d.state!=='run')return;d.t+=dt;if(d.dur)d.left=Math.max(0,d.dur-d.t);
-  if(o&&(d.pulse-=dt)<=0){d.pulse=.9;rings.push({x:o.x,y:o.y,life:.6,max:.6,r:o.r+18})} // (so the ember can be found before a view draws it)
-  if(CL())return;
+  if(d.over)return;const run=d.state==='run';d.t+=dt;if(d.dur&&run)d.left=Math.max(0,d.dur-d.t);
+  if(o&&run&&(d.pulse-=dt)<=0){d.pulse=.9;rings.push({x:o.x,y:o.y,life:.6,max:.6,r:o.r+18})} // (so the ember can be found before a view draws it)
+  if(CL()||S.mode!=='play')return;
   const k=d.kind,n=S.level,py=MP.on?mpPartyY():P.y;
-  if(k==='unscathed'){d.value+=dareHurt(d);if(d.value>0)dareEnd('fail','a wound')}
-  else if(k==='holdout'){
-    if(dareLow())return dareEnd('fail','below half');if(d.t>=d.dur)return dareEnd('done');
-    if(d.t>=d.nextT&&d.t<d.dur-2){d.nextT=d.t+DARES.rushGap;for(let j=0;j<DARES.rushN+(MP.on?mpPack():0);j++)if(mons.length<14){const g=GATES[(d.pk+j*3)%GATES.length],m=spawn('mite',g[0],g[1]);m.t=1}d.pk++}}
-  else if(k==='hunt'){
-    if(!d.q){if(d.t>=d.nextT){const kind=LESSER[(n*3+1)%LESSER.length],m=lesser(kind,W/2+(n%2?180:-180),py>H/2?150:H-150,S.L.spec.hp*DARES.quarryHp);m.quarry=true;m.spdK=1.05;m.s={...m.s,name:'The Quarry'};d.q=m;
-      rings.push({x:m.x,y:m.y,life:.7,max:.7,r:m.r+70,fx:true});floats.push({x:m.x,y:m.y-m.r-18,txt:'The Quarry',life:1.8,c:'#ffd95e'});sfx(880,.2,'triangle',.16,440)}}
-    else if(d.t>=d.dur){if(mons.includes(d.q)){puff(d.q,'#ffd95e',14,200);mons=mons.filter(x=>x!==d.q)}dareEnd('fail','it slipped away')}}
-  else if(k==='protect'){if(d.t>=d.nextT&&d.pk<DARES.siegeN+(MP.on?mpPack():0)){d.nextT=d.t+DARES.siegeGap;siegeSpawn(d.pk++)}}
+  if(k==='unscathed'){if(run){d.value+=dareHurt(d);if(d.value>0)dareEnd('fail','a wound')}}
+  else if(k==='hunt'){if(run&&d.t>=d.dur)dareEnd('fail','it turned at bay')}
+  else if(k==='holdout'){ // the swarm is the floor: it comes whether the dare still stands or not, and the floor is cleared when the time is up
+    if(run&&dareLow())dareEnd('fail','below half');
+    if(d.t>=d.dur){d.over=true;d.left=0;if(d.state==='run')dareEnd('done');return floorClear()}
+    if(!mons.length&&d.nextT-d.t>.8)d.nextT=d.t+.8;
+    if(d.t>=d.nextT&&d.t<d.dur-2){d.nextT=d.t+DARES.rushGap;const far=py>H/2?150:H-150;
+      if(d.pk%DARES.rushBig===0){const kind=LESSER[(n+d.pk)%LESSER.length];lesser(kind,W/2+(d.pk%4?150:-150),far,GENHP[kind]*genMul(n)*.085)}
+      for(let j=0;j<DARES.rushN+(MP.on?mpPack():0);j++)if(mons.length<14){const g=GATES[(d.pk+j*3)%GATES.length],m=spawn('mite',g[0],g[1]);m.t=1}d.pk++}}
+  else if(k==='protect'){ // the besiegers are the floor: when the last has fallen it is cleared
+    if(d.pk<d.goal){if(d.t>=d.nextT){d.nextT=d.t+DARES.siegeGap;const m=siegeSpawn(d.pk++);if(d.state!=='run')m.siege=false}}
+    else if(!mons.length){d.over=true;if(d.state==='run')dareEnd('done');return floorClear()}
+    d.value=d.pk-mons.reduce((a,m)=>a+(m.lesser?1:0),0)}
 }
-// the floor is cleared with the dare still open: what could only be lost is met; a quarry that still runs is not
-function dareClose(){const d=DRE;if(!d||d.state!=='run')return;dareEnd(d.kind==='hunt'?'fail':'done',d.kind==='hunt'?'it was not caught':'')}
+// the floor is cleared with the dare still open: what could only be lost is met
+function dareClose(){const d=DRE;if(!d||d.state!=='run')return;dareEnd('done','')}
 // --- marks: each floor from the ninth is marked when it is cleared: time (up to `time` points: all of them at ord[0] / boss[0] seconds, none at ord[1] / boss[1]; a trial with a clock of its own gets them all), damage taken (`taken` points, none at
 // `hurt` of your health lost, `hurtBoss` on a tenth floor), the best chain (`combo` points at cOrd / cBoss blows; a Tank needs fewer), and `dare` points for a dare met. S and A make the drop luckier (two and one more rolls, the best counts), and so does a dare met.
 const GRD={time:40,taken:35,combo:25,dare:12,marks:[['S',92],['A',76],['B',56],['C',36],['D',-1]],ord:[16,45],boss:[100,220],cOrd:35,cBoss:90,hurt:.8,hurtBoss:2};
 let GR=null,GLINE='';
 function gradeMake(quiet){
   GR=null;GLINE='';const n=S.level;if(n<8||!S.cls||VS||!P)return null;
-  const big=tenth(n),fixed=!!TR&&TR.dur>0&&(TR.kind==='survive'||TR.kind==='guard'),time=ST.levelTime,par=big?GRD.boss:GRD.ord,
+  const big=tenth(n),fixed=!!TR&&TR.dur>0&&(TR.kind==='survive'||TR.kind==='guard')||!!(DRE&&DRE.open),time=ST.levelTime,par=big?GRD.boss:GRD.ord,
     tk=fixed?1:Math.max(0,Math.min(1,(par[1]-time)/(par[1]-par[0]))),taken=Math.max(0,ST.dmgTaken-(S.dmg0||0)),hk=Math.max(0,1-taken/(P.maxHp*(big?GRD.hurtBoss:GRD.hurt))),
     cp=Math.max(5,Math.round((big?GRD.cBoss:GRD.cOrd)*(S.cls==='tank'?.7:1))),ck=Math.min(1,CB.best/cp),dare=DRE?(DRE.state==='done'?'done':'fail'):null,
     parts={time:Math.round(GRD.time*tk),taken:Math.round(GRD.taken*hk),combo:Math.round(GRD.combo*ck),dare:dare==='done'?GRD.dare:0},score=Math.min(100,parts.time+parts.taken+parts.combo+parts.dare);
@@ -3208,8 +3233,10 @@ function freshBody(){
 function devDef(L,n){
   const o=CL()?MP.over:window.__mb&&window.__mb.over;if(!o||n<12)return L;
   if(FKINDS.includes(o.trial)&&!tenth(n)){L=levelDef(n,o.trial);if(HRULE[o.handicap]&&L.handicap){L.handicap=o.handicap;L.hint=HRULE[o.handicap]}} // trial: the kind of floor; handicap: which ordeal
-  if(o.kind&&GENHP[o.kind]){const b=SPEC[o.kind];L.kind=o.kind;L.spec={...b,ai:o.kind,crown:0,name:PRE[n%10]+' '+b.name.replace('The ',''),hp:Math.round(GENHP[o.kind]*genMul(n)*(L.floorKind==='race'?TK.raceHp:1)),col:TINT[(n*3)%10],r:b.r+2};L.mods=[];L.waves=0;if(L.floorKind!=='survive'&&L.floorKind!=='guard')L.name=L.spec.name}
-  if(o.mods)L.mods=o.mods.filter(x=>MODS.includes(x));if(o.waves>=0)L.waves=Math.min(2,o.waves|0);if(L.floorKind==='survive'||L.floorKind==='guard'||L.floorKind==='race')L.waves=0;if(L.floorKind==='survive'||L.floorKind==='guard')L.mods=[];if(o.room>=0&&ROOMS[o.room])L.room=o.room;
+  // (round 18) dare: 'none' makes a dare floor a plain fight (the bots' ordinary floors), a kind makes a plain or a dare floor that dare
+  if((!o.trial||o.trial==='fight')&&!tenth(n)){if(o.dare==='none'&&L.floorKind==='dare')L=levelDef(n,'fight');else if(DARES.kinds.includes(o.dare)&&(L.floorKind==='fight'||L.floorKind==='dare'))L=levelDef(n,'dare',o.dare)}
+  if(o.kind&&GENHP[o.kind]){const b=SPEC[o.kind];L.kind=o.kind;L.spec={...b,ai:o.kind,crown:0,name:PRE[n%10]+' '+b.name.replace('The ',''),hp:Math.round(GENHP[o.kind]*genMul(n)*(L.floorKind==='race'?TK.raceHp:1)*(L.dare==='hunt'?DARES.huntHp:L.dare==='unscathed'?DARES.handsHp:1)),col:TINT[(n*3)%10],r:b.r+2};L.mods=[];L.waves=0;if(!L.open)L.name=L.spec.name}
+  if(o.mods)L.mods=o.mods.filter(x=>MODS.includes(x));if(o.waves>=0)L.waves=Math.min(2,o.waves|0);if(L.open||L.floorKind==='race'||L.dare)L.waves=0;if(L.open)L.mods=[];if(o.room>=0&&ROOMS[o.room])L.room=o.room;
   return L;
 }
 // begin(n) is how every screen starts a level: it gives extras.js the chance to show an interlude first (MB.interlude returns true and calls done() when it is over)
@@ -3234,10 +3261,10 @@ function startLevel(n){
   S.paused=false;SND.levelStart();obstacles=buildRoom(n,L.room,L.area);boss=null;S.wave=null;if(L.area)emit('arena',{kind:'area',state:'start',theme:L.area,name:ARENA.names[L.area],text:ARENA.text[L.area]});
   S.elDebt=0;L.elites=[];L.elN=CL()?0:elitesOf(n,L,!!DRE);
   if(CL()){} // a client's monsters come from the host
-  else if(L.floorKind==='survive'||L.floorKind==='guard'){} // no monster of its own: the trial brings its own (trialStep)
+  else if(L.open){} // no monster of its own: the trial (trialStep) or the dare (dareStep) brings its own
   else if(L.waves){S.wave={n:1,of:L.waves};spawnWave();for(const m of mons)m.t+=.4}
   else if(L.noBoss){} // (round 16) a proof fought against a formation
-  else{boss=spawn(L.kind,W/2,140,true,L.spec);arm(boss,L);boss.t=1.2;floorPay(boss,L);if(L.elN)eliteEscort(L.elN)}
+  else{boss=spawn(L.kind,W/2,140,true,L.spec);arm(boss,L);boss.t=1.2;floorPay(boss,L);if(L.elN)eliteEscort(L.elN);if(DRE&&DRE.kind==='hunt'){boss.quarry=true;boss.spdK=(boss.spdK||1)*DARES.huntSpd;DRE.q=boss}}
   if(L.kind==='mimic'&&!CL())reshuffle();
   if(S.adv==='beastmaster')allies.push(ally('wolf'));
   PETS.down=false;PETS.fielded=[];PETS.dmg=0;S.note='';fieldPets();
@@ -3324,7 +3351,7 @@ function petDrop(i){PETS.roster.splice(i,1);PETS.active=PETS.active.filter(v=>v!
 const heldLine=(on=petOn())=>{const M=manaMax(),h=petHeld(on);return'Deployed '+on.length+' · reserving '+num(h)+' of '+num(M)+' mana · '+num(M-h)+' left for skills'};
 // After the drop the boss itself can be taken: bound or tamed as a pet, or as the class's own kind of trophy. Always optional. The bosses of the tenth levels (the Flayed King, the tyrants) can only rarely be taken.
 function bindScreen(n,next){
-  const f=form(),L=S.L;if(!f||n<8||!L||L.kind==='mimic'||L.floorKind==='survive'||L.floorKind==='guard')return next(); // (the Onslaught and the Vigil have no monster of their own to take)
+  const f=form(),L=S.L;if(!f||n<8||!L||L.kind==='mimic'||L.open)return next(); // (the Onslaught, the Vigil, the Rush and the Ember have no monster of their own to take)
   const rare=!!L.spec.crown,dv=window.__mb?window.__mb.bind:undefined; // dev: __mb.bind = true or false decides instead of the dice
   if(!(typeof dv==='boolean'?dv:!rare||rand()<.15))return next();
   const e=petEntry(n,L),w=tw(),R=PETS.roster,rs=resvForm();
@@ -3404,12 +3431,12 @@ function dropScreen(n,rk,next,second,forced){
   // the dice of a drop are seeded with the floor and the hero as it stands (class, upgrade, boons, equipment, scrap): leaving on the reward screen and clearing the floor again brings the same drop, not a new roll
   let sd=2166136261;for(const ch of[n,S.cls,S.adv,S.scrap,second?1:0,...SLOTS.map(sl=>S.eq[sl].r+':'+S.eq[sl].lvl),...Object.values(S.b)].join('|'))sd=Math.imul(sd^ch.charCodeAt(0),16777619)>>>0;sd=sd||1;
   const rnd=()=>{sd^=sd<<13;sd>>>=0;sd^=sd>>>17;sd^=sd<<5;sd>>>=0;return sd/4294967296};for(let i=0;i<4;i++)rnd();
-  const L=S.L,luck=isTrial(L.floorKind),d=forced||(window.__mb&&window.__mb.drop&&window.__mb.drop(n))||dropItem(n,{luck,more:(GR&&GR.level===n?GR.luck:0)+(S.rite&&S.rite.lv===n&&!second?1:0)+(frF(4)>1?Math.floor((frF(4)-1)*FR.more+rnd()):0),min:L.door==='wrath'?1:0,rnd,marks:!VS}),cur=S.eq[d.slot],after=cur?{...cur,lvl:cur.lvl+1,up:cur.up+RAR[d.r][3]}:null,go=f=>()=>{f();eqSync();hud();emit('gear',gearInfo());next()};
+  const L=S.L,luck=isTrial(L.floorKind),d=forced||(window.__mb&&window.__mb.drop&&window.__mb.drop(n))||dropItem(n,{luck,more:(GR&&GR.level===n?GR.luck:0)+(S.rite&&S.rite.lv===n&&!second?1:0)+(frF(4)>1?Math.floor(Math.min(3,(frF(4)-1)*FR.more)+rnd()):0),min:L.door==='wrath'?1:0,rnd,marks:!VS}),cur=S.eq[d.slot],after=cur?{...cur,lvl:cur.lvl+1,up:cur.up+RAR[d.r][3]}:null,go=f=>()=>{f();eqSync();hud();emit('gear',gearInfo());next()};
   const marks=(d.set?' It bears the mark of '+SETS[d.set].name+' ('+(SETN[d.set]||0)+' of 4 worn).':'')+(d.tr?' Trait, '+trName(d)+': '+trText(d):''),takes=cur&&(d.set||d.tr)&&(d.set!==cur.set||String(d.tr)!==String(cur.tr));
-  if(!cur)return show({wide:true,cls:'gearDrop'+(luck?' trialPanel':''),col:RAR[d.r][1],kick:(second?second:luck&&!boss&&(L.floorKind==='survive'||L.floorKind==='guard')?L.name+' is passed. The floor gives up':L.spec.name+' dropped')+' '+an(d.rarity)+' relic',title:d.name,body:itemLine(d)+'.'+marks+' A relic is a fourth thing to carry, and you carry none.',keys:rk,cards:[
+  if(!cur)return show({wide:true,cls:'gearDrop'+(luck?' trialPanel':''),col:RAR[d.r][1],kick:(second?second:L.open&&!boss?L.name+' is passed. The floor gives up':L.spec.name+' dropped')+' '+an(d.rarity)+' relic',title:d.name,body:itemLine(d)+'.'+marks+' A relic is a fourth thing to carry, and you carry none.',keys:rk,cards:[
     {title:'Wear it',sub:d.name,col:RAR[d.r][1],data:{gear:'wear'},body:'You get: '+itemLine(d)+(itemMarks(d)?'. Marks: '+itemMarks(d).slice(3)+'.':'.'),fn:go(()=>{S.eq[d.slot]=d})},
     {title:'Destroy',sub:'Scrap',data:{gear:'scrap'},body:'Break it. Each item you scrap gives +1% damage for the rest of the run'+(S.scrap?' (so far +'+S.scrap+'%).':'.'),fn:go(()=>{S.scrap++})}]});
-  show({wide:true,cls:luck?'trialPanel':'',col:RAR[d.r][1],kick:second?second+': '+an(d.rarity)+' '+d.slot:luck&&!boss&&(L.floorKind==='survive'||L.floorKind==='guard')?L.name+' is passed. The floor gives up '+an(d.rarity)+' '+d.slot:L.spec.name+' dropped '+an(d.rarity)+' '+d.slot,title:d.name,body:itemLine(d)+'.'+marks+' You carry '+itemName(cur)+' ('+cur.rarity+itemMarks(cur)+'): '+itemLine(cur)+'.',keys:rk,cards:[
+  show({wide:true,cls:luck?'trialPanel':'',col:RAR[d.r][1],kick:second?second+': '+an(d.rarity)+' '+d.slot:L.open&&!boss?L.name+' is passed. The floor gives up '+an(d.rarity)+' '+d.slot:L.spec.name+' dropped '+an(d.rarity)+' '+d.slot,title:d.name,body:itemLine(d)+'.'+marks+' You carry '+itemName(cur)+' ('+cur.rarity+itemMarks(cur)+'): '+itemLine(cur)+'.',keys:rk,cards:[
     {title:'Upgrade',sub:itemName(cur)+' to +'+after.lvl,col:RAR[cur.r][1],body:'Melt the drop into what you carry. A '+d.rarity+' drop adds '+Math.round(RAR[d.r][3]*100)+'% of its base stats. It becomes: '+itemLine(after)+'.'+(d.set||d.tr||cur.set||cur.tr?' What you carry keeps its own marks; the drop\'s are lost.':''),data:{gear:'upgrade'},fn:go(()=>{S.eq[d.slot]=after})},
     {title:'Replace',sub:d.name,col:RAR[d.r][1],body:'Wear the drop instead. '+itemName(cur)+' is gone for good. You get: '+itemLine(d)+(itemMarks(d)?'. Marks: '+itemMarks(d).slice(3)+'.':'.'),data:{gear:'replace'},fn:go(()=>{S.eq[d.slot]=d})},
     ...(takes?[{title:'Take its mark',sub:itemMarks(d).slice(3),col:d.set?SETS[d.set].col:RAR[d.r][1],data:{gear:'mark'},body:'Keep '+itemName(cur)+' and its numbers, and move the drop\'s marks onto it'+(cur.set||cur.tr?' in place of its own ('+itemMarks(cur).slice(3)+')':'')+'. The drop is used up; nothing is added to the numbers.',fn:go(()=>{S.eq[d.slot]={...cur,set:d.set,tr:d.tr}})}]:[]),
@@ -3791,7 +3818,7 @@ function pauseShow(){
   if(form()&&act2())btns.push([cap1(tw().pl),()=>petsScreen(pauseShow)]);
   if(typeof MB.openTower==='function')btns.push(['The climb',()=>hook('openTower',pauseShow)]);
   if(typeof MB.openSettings==='function')btns.push(['Settings',()=>hook('openSettings',pauseShow)]);
-  show({kick:'Paused · floor '+(S.level+1)+' of '+TNAME+(S.rank?' · rank '+S.rank:''),title:'Catch your breath',body:(TR?TR.title+'. '+TR.rule+' ':'')+(S.L.door?DOOR[S.L.door].title+'. '+DOOR[S.L.door].risk+' ':'')+(TR&&(TR.kind==='survive'||TR.kind==='guard')?'':S.L.spec.name+' is waiting.')+(P&&P.maxMana?' Mana '+num(MANA.cur)+' of '+num(P.maxMana-P.resv)+(P.resv?' ('+num(P.resv)+' more is held by your '+tw().pl+')':'')+'.':'')+(act2()&&S.eq?' You carry '+ESLOTS.filter(sl=>S.eq[sl]).map(sl=>itemName(S.eq[sl])+' ('+itemLine(S.eq[sl])+')').join('; ')+'.':''),keys:matchMedia('(pointer:coarse)').matches?'':'Esc or P to go on.',btns});
+  show({kick:'Paused · floor '+(S.level+1)+' of '+TNAME+(S.rank?' · rank '+S.rank:''),title:'Catch your breath',body:(TR?TR.title+'. '+TR.rule+' ':'')+(DRE?DRE.title+'. '+DRE.rule+' ':'')+(S.L.door?DOOR[S.L.door].title+'. '+DOOR[S.L.door].risk+' ':'')+(S.L.open?'':S.L.spec.name+' is waiting.')+(P&&P.maxMana?' Mana '+num(MANA.cur)+' of '+num(P.maxMana-P.resv)+(P.resv?' ('+num(P.resv)+' more is held by your '+tw().pl+')':'')+'.':'')+(act2()&&S.eq?' You carry '+ESLOTS.filter(sl=>S.eq[sl]).map(sl=>itemName(S.eq[sl])+' ('+itemLine(S.eq[sl])+')').join('; ')+'.':''),keys:matchMedia('(pointer:coarse)').matches?'':'Esc or P to go on.',btns});
 }
 function pause(on){
   if(MP.on)return mpMenu(); // no pause in a shared fight: a menu, and the game goes on
@@ -5289,7 +5316,7 @@ if(location.hash.startsWith('#dev'))window.__mb={get XF(){return XF},xfDrop,hurt
     // gear:true plays out the drops of every level cleared so far with a sensible policy: wear anything rarer, otherwise melt it in
     if(S.cls&&r.gear)for(let k=8;k<n;k++){const d=dropItem(k),cur=S.eq[d.slot];if(d.r>cur.r&&cur.up<(d.r-cur.r)*.9)S.eq[d.slot]=d;else{cur.lvl++;cur.up+=RAR[d.r][3]}}
     if(r.hold)return; // hold: only set the character (multiplayer tests)
-    startLevel(n)},mpGo:(n,retry)=>mpGo(n,retry),down:()=>{if(MP.on&&P&&!P.down&&S.mode==='play'){P.hp=0;mpDown();return true}return false},kill:()=>{if(S.mode==='play'&&TR&&!boss&&!S.wave&&TR.dur&&!TR.failed){S.banner=0;TR.t=TR.dur;if(!CL())trialStep(0);return true}if(!boss&&S.wave&&S.mode==='play'){mons=[];enterBoss()}return boss&&mons.includes(boss)&&(boss.ward=0,hurtM(boss,1e9))},
+    startLevel(n)},mpGo:(n,retry)=>mpGo(n,retry),down:()=>{if(MP.on&&P&&!P.down&&S.mode==='play'){P.hp=0;mpDown();return true}return false},kill:()=>{if(S.mode==='play'&&DRE&&DRE.open&&!DRE.over&&!CL()){S.banner=0;if(DRE.kind==='holdout')DRE.t=DRE.dur;else{DRE.pk=DRE.goal;mons=[]}dareStep(0);return true}if(S.mode==='play'&&TR&&!boss&&!S.wave&&TR.dur&&!TR.failed){S.banner=0;TR.t=TR.dur;if(!CL())trialStep(0);return true}if(!boss&&S.wave&&S.mode==='play'){mons=[];enterBoss()}return boss&&mons.includes(boss)&&(boss.ward=0,hurtM(boss,1e9))},
   // r8: floorKind(n), the tower record, the trial as it stands (and trialFail), a seasoned run, a shade, the lamp
   floorKind,TW:TWR,TK,get TR(){return TR},trialFail:w=>trialFail(w||'The trial is lost'),seasonedRun,AX,VPATH,apxAlly:(k,life)=>P&&['packbeast','icewight','cinder'].includes(k)?apxAlly(k,life||10):null,stat:(m,k,v,d)=>{m=m||boss||mons[0];if(m)mSt(m,k,v===undefined?1:v,d===undefined?UD():d);return m},fieldA:(...a)=>fieldA(...a),wave:(g,d)=>wave(P.x,P.y,g||0,70,d||0,400),arc:(...a)=>arc(...a),chain:(m,d)=>chain(P.x,P.y,m||boss||mons[0],d||1,3,200),UD,shade:(kind,life)=>{const k=SPEC[kind]?kind:'crawler';return shadeRise({s:lesserSpec(k,S.level,1),ai:SPEC[k].ai||k,kind:k,x:P.x+40,y:P.y},life||SHLIFE,true)},lampHit:()=>{const o=OBJ();return o&&lampHit(o)},rewardEnd,apexScreen,doorScreen,skill:si=>skill(si),reward,loadout,dropScreen,
   // pet(kind, o): put a pet of that monster kind (a SPEC id, 'tyrant' for a crowned one) on the roster, make it active and field it. o: {plv, perk, owner, name}; owner forces how it is drawn when the class cannot have pets
