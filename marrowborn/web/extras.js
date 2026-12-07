@@ -198,7 +198,7 @@ guard('records',function(){
     if(inMp()||!d)return;
     if(d.state==='start'){asd.on=true;asd.k0=stat('kills');asd.t0=Date.now();return}
     if((d.state==='clear'||d.state==='fail')&&asd.on){asd.on=false;
-      var c=classRec(MB.S&&MB.S.cls),k=stat('kills'),dk=Math.max(0,Math.floor(k>=asd.k0?k-asd.k0:k)),dt=Math.max(0,Math.round(d.state==='clear'&&num(d.time)>0?num(d.time):MB.stats&&num(MB.stats.levelTime)>0?num(MB.stats.levelTime):(Date.now()-asd.t0)/1000));
+      var c=d.kind==='bell'?null:classRec(MB.S&&MB.S.cls) /* a bell is rung with a borrowed hero: it counts toward the totals, not toward a class */,k=stat('kills'),dk=Math.max(0,Math.floor(k>=asd.k0?k-asd.k0:k)),dt=Math.max(0,Math.round(d.state==='clear'&&num(d.time)>0?num(d.time):MB.stats&&num(MB.stats.levelTime)>0?num(MB.stats.levelTime):(Date.now()-asd.t0)/1000));
       if(dt>36000)dt=0;rec.time+=dt;rec.kills+=dk;if(c){c.time+=dt;c.kills+=dk}saveRec()}
   });
   listen('classpicked',function(d){

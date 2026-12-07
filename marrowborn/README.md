@@ -16,7 +16,7 @@ still say "marrowborn", the game's working title, so existing installs and saves
 | 1 to 8 | The Root. One monster each. You win back organs, skin, touch, sight, hearing, smell and taste, and end up human. |
 | 9 to 12 | You choose a class and get its basic equipment and first two skills. Floor 10 is the first guardian, The Flayed King. |
 | 13 onward | Generated floors in named bands. Most are short, sharp fights against a monster with modest health that hits hard. About three in ten are trials: survive for a time, guard a lamp, beat a clock, fight under a handicap, or choose a door at a crossroads. Every tenth floor is a guardian with high health and power. Each clear gives an equipment drop and a boon. |
-| After 50 | Your class has two upgrades. Alone, an upgrade is earned on the Proving Floor: a short solo floor that asks for what the upgrade does (it can be retried, or left for later). In co-op it is chosen from a menu. |
+| After 50 | Your class has two upgrades. Alone, an upgrade is earned on the Proving Floor: a short solo floor that asks for what the upgrade does (it can be retried, or left for later). In co-op each hero proves its own, alone, while the party waits at the stair (4.3). |
 | After 100 | You choose one of ten apex paths. Five command others: the Tithe (the dead), the Feral Vow (a pack), the Still Winter (frost), the Slow Rot (plague), the Last Pyre (fire). Five make you the weapon: the White Marrow (light), the Split Sky (lightning), the Standing Stone (earth), the Thousandth Cut (blades), the Returning Tide (water). The climb has no end. |
 
 Multiplayer on a local network has two modes: co-op for up to 8 against the tower, and
@@ -68,6 +68,20 @@ Tutorial (a short lesson, skippable step by step) and The bells.
   mark of the day and of the week is kept on the device and shown in Records. Single-player only.
 - **The thread (4.2).** At every checkpoint floor a few lines continue the story of the body coming back. They
   appear at the foot of the arena while the fight goes on, can be skipped, and are kept in Records.
+- **4.3: the weak spots of 4.2.**
+  - *Proofs* are retuned (a careful and a careless test player both pass most of them eight to nine times in ten)
+    and weigh what a hero's own boons can carry, so a hero with little Might or Haste is not shut out.
+  - *Co-op past floor 50:* the proof is offered to every hero (each fights its own, alone); a fissure is entered
+    together when the host says so (one try; every hero gets its own drop); the thread is shown to everyone.
+    The bells stay single-player.
+  - *The thread* moves out of the way: it never lies over the hero or the buttons, in 2D or 3D, on any screen size.
+  - *Fissures:* a Lightless fissure has 60 seconds on the clock instead of 50.
+  - *The bells* are rung with a hero of the bell's own floor, so days are comparable. Time and kills inside proofs,
+    fissures and bells count toward the totals in Records.
+  - *Versus:* both fighters may alter their skills before a match (from hero floor 31; the three alterations that
+    mark a monster for a follow-up stay out). Target lock, sets and traits stay out of versus. On a phone held
+    sideways both fighters stay clear of the stick and the buttons.
+  - *Touch:* on a phone held upright the stick ring follows the button-size setting.
 
 Classes follow the usual hunter archetypes. Each has ten active skills with their own
 cooldowns, of which six are carried at a time (keys 1 to 6, or six touch buttons).
