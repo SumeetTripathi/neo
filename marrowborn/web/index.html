@@ -1202,6 +1202,9 @@ button.mbn-mode:focus-visible{box-shadow:inset 0 0 0 calc(var(--u)*2) var(--powe
 #mbThread{grid-area:1/1;position:relative;z-index:2;align-self:end;justify-self:center;margin:0 calc(var(--u)*12) calc(var(--foot) + calc(var(--u)*6));width:min(calc(var(--u)*560),calc(100% - calc(var(--u)*24)));box-sizing:border-box;pointer-events:none;
   padding:calc(var(--u)*7) calc(var(--u)*16) calc(var(--u)*9);background:linear-gradient(180deg,rgba(9,11,24,.5),rgba(9,11,24,.86));border-top:1px solid rgba(231,223,205,.35);color:var(--thread);text-align:center;opacity:0;transition:opacity .5s}
 #mbThread[hidden]{display:none}
+/* (round 17) its other place, under the top of the HUD (extras.js measures --thr-top): taken when the hero stands under the foot of the arena, or when the band above the arena's picture is free */
+#mbThread.tr-up{align-self:start;margin-top:var(--thr-top,var(--hud0));margin-bottom:0;background:linear-gradient(0deg,rgba(9,11,24,.5),rgba(9,11,24,.86));border-top:0;border-bottom:1px solid rgba(231,223,205,.35)}
+@media (pointer:coarse) and (max-width:600px){#mbThread.tr-up{justify-self:center!important;width:calc(100% - calc(var(--u)*24))!important}}
 #mbThread.on{opacity:1}
 #mbThread .tr-head{display:flex;align-items:center;gap:calc(var(--u)*8);min-height:calc(var(--u)*20)}
 #mbThread .tr-top{font-family:var(--display);font-weight:700;font-size:.64rem;line-height:1.2;letter-spacing:.2em;text-transform:uppercase;color:var(--ash);text-align:left;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -3512,23 +3512,28 @@ const asdSave=()=>pref('asides',JSON.stringify(ASD));
 // kills (n monsters in a formation: file, knot, horde). t: the clock. hp: the Assayer's health in ordinary monsters of the floor (stone). ai: what the Assayer fights as. mites: a few mites come this often (so that there are blows to block or to outlast).
 const PRF={keepHp:6,
   champion:{title:'The Weight',how:'stone',rule:'Raw power. Bring the Assayer down before the clock runs out.',hp:1.8,t:45},
-  duelist:{title:'The Unbroken Line',how:'chain',n:15,mites:5,rule:'Footwork. Keep one chain of blows alive for {n} seconds. A wound, or three seconds without a blow, breaks it.',t:55},
-  nightblade:{title:'The Deep Cut',how:'stone',rule:'Sharper. Cut the Assayer down before the clock runs out.',hp:2.2,t:45},
+  duelist:{title:'The Unbroken Line',how:'chain',n:15,mites:5,rule:'Footwork. Keep one chain of blows alive for {n} seconds. A wound, or three seconds without a blow, breaks it.',t:60},
+  nightblade:{title:'The Deep Cut',how:'stone',rule:'Sharper. Cut the Assayer down before the clock runs out.',hp:2.2,t:45,bl:.75},
   phantom:{title:'No Shadow',how:'casts',sk:0,n:14,rule:'Unseen. Shadowstep {n} times before the clock runs out.',t:32},
-  saint:{title:'The Second Breath',how:'outlast',lethal:1,ai:'witch',mites:7,rule:'Second life. Every blow on this floor is a killing one, and the first leaves you standing. Outlast it for {t} seconds.',t:25},
+  saint:{title:'The Second Breath',how:'outlast',lethal:1,ai:'hound',mites:7,rule:'Second life. Every blow on this floor is a killing one, and the first leaves you standing. Outlast it for {t} seconds.',t:20},
   inquisitor:{title:'The Long Verdict',how:'kills',form:'file',n:8,hp:.8,mites:6,rule:'Judgement. Your orbs pass through everything: fell the whole file of the bound, {n} of them.',t:40},
-  paladin:{title:'The Wall Answers',how:'blocks',n:5,ai:'hound',mites:1.5,rule:'Holy shield. Turn {n} blows aside with your shield before the clock runs out.',t:60},
+  paladin:{title:'The Wall Answers',how:'blocks',n:5,ai:'witch',mites:1.5,rule:'Holy shield. Turn {n} blows aside with your shield before the clock runs out.',t:60},
   berserker:{title:'Nothing Held',how:'stone',rule:'No shield. Bring the Assayer down before the clock runs out.',hp:1.4,t:45},
   archmage:{title:'The Full Book',how:'casts',n:24,rule:'Mastery. Cast {n} skills before the clock runs out.',t:40},
   pyromancer:{title:'The Kindling',how:'kills',form:'knot',n:6,hp:.9,mites:6,rule:'Fire. The bound stand close together: burn all {n} before the clock runs out.',t:40},
   sharpshooter:{title:'One Arrow',how:'kills',form:'file',n:8,hp:2,mites:6,rule:'Precision. Your arrows pass through everything: fell the whole file of the bound, {n} of them.',t:40},
-  beastmaster:{title:'The Pack of Two',how:'kills',form:'horde',n:10,hp:.25,rule:'A wolf. Hunt the pack down together, all {n} of them.',t:50},
-  lich:{title:'The Standing Dead',how:'kills',form:'horde',n:14,hp:.25,rule:'Undeath. Your dead no longer crumble: bring the horde down with them, all {n}.',t:50},
-  reaper:{title:'The Harvest Row',how:'kills',form:'file',n:8,hp:.35,mites:6,rule:'Harvest. Your spears pass through everything: fell the whole file of the bound, {n} of them.',t:40}};
+  beastmaster:{title:'The Pack of Two',how:'kills',form:'horde',n:10,hp:.25,bl:.75,rule:'A wolf. Hunt the pack down together, all {n} of them.',t:50},
+  lich:{title:'The Standing Dead',how:'kills',form:'horde',n:14,hp:.25,pk:.15,rule:'Undeath. Your dead no longer crumble: bring the horde down with them, all {n}.',t:50},
+  reaper:{title:'The Harvest Row',how:'kills',form:'file',n:8,hp:.35,pk:.5,mites:6,rule:'Harvest. Your spears pass through everything: fell the whole file of the bound, {n} of them.',t:40}};
 const prfRule=K=>K.rule.replace('{n}',K.n).replace('{t}',K.t);
+// (round 17) what a proof's monsters are made of follows the weight of the hero's own blows: a hero with few damage boons faces less health, one with many a little more (lo..hi of the floor's measure).
+// par: the Might and Haste a hero of floor n+1 usually carries (the build every proof was tuned with). pk (per proof): how much of the work is the hero's own blows (a Lich's dead do theirs whatever the hero carries).
+PRF.pow={might:.29,haste:.18,hasteK:.055,lo:.2,hi:1.2};
+const prfPow=n=>{const w=PRF.pow,k=Math.max(0,n-11),pm=w.might*k,ph=Math.min(8,w.haste*k),b=S.b||noBoons();return Math.max(w.lo,Math.min(w.hi,(1+.2*b.might)*(1+w.hasteK*b.haste)*frK(0,FR.e.dmg)/((1+.2*pm)*(1+w.hasteK*ph))))};
+const prfK=(K,n)=>Math.pow(prfPow(n),K.pk===undefined?1:K.pk);
 const advRow=id=>{for(const c in CLASSES){const a=CLASSES[c].adv.find(x=>x[0]===id);if(a)return a}return null};
 function proofDef(n){
-  const K=PRF[XF.adv],bi=bandOf(n+1),B=bandAt(bi),ai=K.ai||'fist',base=SPEC[ai],hp=Math.round(GENHP[ai]*genMul(n)*(K.how==='stone'?K.hp:PRF.keepHp));
+  const K=PRF[XF.adv],bi=bandOf(n+1),B=bandAt(bi),ai=K.ai||'fist',base=SPEC[ai],hp=Math.round(GENHP[ai]*genMul(n)*(K.how==='stone'?K.hp*prfK(K,n):PRF.keepHp));
   return{title:'The Proving Floor',hint:K.title+'. '+prfRule(K),kind:ai,spec:{...base,ai,crown:0,name:'The Assayer',hp,col:'#b8a37a',r:base.r+4},name:K.how==='kills'?K.title:'The Assayer',hue:B.hue,waves:0,mods:[],room:0,floorKind:'aside',band:bi,bandName:B.name,handicap:null,door:null,noBoss:K.how==='kills'};
 }
 // the screen after floor 50 (and after every later floor while no upgrade is held): both upgrades, each with its proof
@@ -3539,17 +3544,17 @@ function proofChoice(n){
 }
 function proofGo(id,n){
   if(MP.on||VS||TU||XF||!S.cls||!CLASSES[S.cls].adv.some(a=>a[0]===id)||S.adv)return false;
-  const K=PRF[id];XF={kind:'proof',label:'Proof',id,adv:id,n0:n,title:K.title,rule:prfRule(K),tw:null,t:0,dur:K.t,hold:K.how==='outlast',goal:K.how==='stone'||K.how==='outlast'?0:K.n,n:0,unit:K.how==='kills'?'Felled':K.how==='chain'?'Seconds':K.how==='blocks'?'Turned':K.how==='casts'?'Cast':'',state:'run',i:0,of:1,keep:K.how!=='stone'&&K.how!=='kills',lethal:!!K.lethal,mT:2,cd0:null,L0:S.L}; // L0: the floor that was cleared (the rest of its reward flow reads it)
+  const K=PRF[id];XF={kind:'proof',label:'Proof',id,adv:id,n0:n,title:K.title,rule:prfRule(K),tw:null,t:0,dur:K.t,hold:K.how==='outlast',goal:K.how==='stone'||K.how==='outlast'?0:K.n,n:0,unit:K.how==='kills'?'Felled':K.how==='chain'?'Seconds':K.how==='blocks'?'Turned':K.how==='casts'?'Cast':'',state:'run',i:0,of:1,keep:K.how!=='stone'&&K.how!=='kills',lethal:!!K.lethal,bl:K.bl||0,mT:2,cd0:null,L0:S.L}; // L0: the floor that was cleared (the rest of its reward flow reads it)
   S.adv=id;startLevel(S.level);return true;
 }
 function proofBegin(){
-  const X=XF,K=PRF[X.adv],n=S.level,H0=GENHP.crawler*genMul(n);X.cd0=P.cdS.slice();
+  const X=XF,K=PRF[X.adv],n=S.level,H0=GENHP.crawler*genMul(n)*prfK(K,n);X.cd0=P.cdS.slice();
   if(K.how!=='kills')return;
   // the bound: husks that stand where they are put and do nothing (a file to shoot through, a knot to burn); a horde walks and bites
   const bound=(x,y)=>{const m=spawn('crawler',x,y,false,{...lesserSpec('crawler',n,H0*K.hp),ai:'dummy',name:'Bound Husk',col:'#b8a37a'});m.lesser=true;m.t=1;return m};
   if(K.form==='file')for(let i=0;i<K.n;i++)bound(W/2,92+i*31);
   else if(K.form==='knot')for(let i=0;i<K.n;i++){const a=i/K.n*TAU;bound(W/2+Math.cos(a)*46,200+Math.sin(a)*46)}
-  else{const big=5;for(let i=0;i<big;i++){const k=LESSER[i%LESSER.length],m=lesser(k,W/2+(i-(big-1)/2)*150,130+(i%2)*40,GENHP[k]*genMul(n)*K.hp);m.t=1.2}for(let i=0;i<K.n-big;i++){const m=spawn('mite',W/2+(i-(K.n-big-1)/2)*64,215);m.t=1.2}}
+  else{const big=5;for(let i=0;i<big;i++){const k=LESSER[i%LESSER.length],m=lesser(k,W/2+(i-(big-1)/2)*150,130+(i%2)*40,GENHP[k]*genMul(n)*K.hp*prfK(K,n));m.t=1.2}for(let i=0;i<K.n-big;i++){const m=spawn('mite',W/2+(i-(K.n-big-1)/2)*64,215);m.t=1.2}}
   for(const m of mons)m.xb=1;X.goal=mons.length;
 }
 function proofOver(win,why){
@@ -3563,19 +3568,21 @@ function proofOver(win,why){
 /* ---- fissures: a crack in the wall of the Spire opens off one floor in every ten. Behind it: two packs and a keeper, a clock and a twist. It is never on the way up; what it gives is a drop that is rare or better and bears a mark ---- */
 // at: the floor of each ten it opens off, in turn. t: the clock. keep: how many stay open at once (the oldest closes). stale: one that lies this many floors below closes. hp: the keeper's health against the monster of a two-pack floor.
 // min, more: the drop is at least this rare, with this many more rolls. S.fis = {done, open:[floors, 1-based]} is part of the run (save field fz).
-const FIS={from:13,at:[4,7,3,6,8],t:50,keep:3,stale:25,hp:1.3,min:1,more:2,names:['The Split Stair','The Cold Seam','The Narrow Dark','The Weeping Crack','The Unlit Gap','The Low Door','The Sunk Landing','The Blind Turn']};
+// (round 17) darkT, darkHp: under Lightless the clock is this much longer and the keeper has this share of its health (the dark was the one twist that cost wins: a hero finds its prey late).
+const FIS={darkT:1.2,darkHp:1,from:13,at:[4,7,3,6,8],t:50,keep:3,stale:25,hp:1.3,min:1,more:2,names:['The Split Stair','The Cold Seam','The Narrow Dark','The Weeping Crack','The Unlit Gap','The Low Door','The Sunk Landing','The Blind Turn']};
+const fisDur=tw=>Math.round(FIS.t*(tw==='tide'?XTW.tideT:tw==='dark'?FIS.darkT:1));
 const fisAt=N=>N>=FIS.from&&N%10===FIS.at[Math.floor((N-1)/10)%FIS.at.length];
 const fisNew=()=>({done:0,open:[]});
 const fisIn=a=>{const f=fisNew();if(Array.isArray(a)&&a.length<=1+FIS.keep&&a.every(v=>Number.isInteger(v)&&v>=0&&v<=99999)){f.done=a[0]|0;for(const N of a.slice(1))if(fisAt(N)&&!f.open.includes(N))f.open.push(N)}return f};
 function fisPlan(N){const r=xrng(xhash('fissure|'+N)),name=FIS.names[Math.floor(r()*FIS.names.length)],tw=XTW.ids[Math.floor(r()*XTW.ids.length)],kind=POOL[Math.floor(r()*POOL.length)],mod=MODS[Math.floor(r()*MODS.length)],room=Math.floor(r()*ROOMS.length),elK=Math.floor(r()*ELITE.kinds.length),land=r()<.5;
   return{N,name,tw,kind,mod,room,elK,land}}
 function fisDef(n){
-  const pl=XF.plan,bi=bandOf(n+1),B=bandAt(bi),base=SPEC[pl.kind],mods=n>=14?xmods(pl.mod,pl.kind):[];let hp=GENHP[pl.kind]*genMul(n)*.68*FIS.hp*(n>=100?APEXORD:1);for(const k of mods)hp*=MODHP[k]||1;
+  const pl=XF.plan,bi=bandOf(n+1),B=bandAt(bi),base=SPEC[pl.kind],mods=n>=14?xmods(pl.mod,pl.kind):[];let hp=GENHP[pl.kind]*genMul(n)*.68*FIS.hp*(pl.tw==='dark'?FIS.darkHp:1)*(n>=100?APEXORD:1);for(const k of mods)hp*=MODHP[k]||1;
   const name='Keeper of '+pl.name.replace(/^The /,'the ');
   return{title:pl.name,hint:XTW.names[pl.tw]+'. '+XTW.text[pl.tw],kind:pl.kind,spec:{...base,ai:pl.kind,crown:0,name,hp:Math.round(hp),col:'#6b86b8',r:base.r+2},name,hue:B.hue,waves:2,mods,room:pl.room,floorKind:'aside',band:bi,bandName:B.name,handicap:null,door:null};
 }
 const fisCan=()=>!MP.on&&!VS&&!TU&&!XF&&!!S.cls&&!!S.fis&&(S.mode==='title'?titleSaved>=12:S.mode==='play'); // (on the reward screens only the offer itself leads in: the rest of the flow must follow it)
-const fisRow=N=>{const pl=fisPlan(N);return{floor:N,name:pl.name,twist:{id:pl.tw,name:XTW.names[pl.tw],text:XTW.text[pl.tw]},time:pl.tw==='tide'?Math.round(FIS.t*XTW.tideT):FIS.t}};
+const fisRow=N=>{const pl=fisPlan(N);return{floor:N,name:pl.name,twist:{id:pl.tw,name:XTW.names[pl.tw],text:XTW.text[pl.tw]},time:fisDur(pl.tw)}};
 const fisInfo=()=>({done:S.fis?S.fis.done:0,total:ASD.fis,open:S.cls&&S.fis&&!MP.on?S.fis.open.map(fisRow):[],can:fisCan()});
 // floor N (1-based) is cleared: the one of its ten opens, old ones close
 function fisTurn(N){if(MP.on||!S.cls||!S.fis)return false;S.fis.open=S.fis.open.filter(v=>N-v<=FIS.stale);if(!fisAt(N)||S.fis.open.includes(N))return false;S.fis.open.push(N);while(S.fis.open.length>FIS.keep)S.fis.open.shift();emit('aside',{kind:'fissure',state:'open',floor:N});return true}
@@ -3590,7 +3597,7 @@ function fisEnter(N,back){
   return fisGo(N,S.mode==='title'?'title':'floor',null);
 }
 function fisGo(N,from,back){
-  const pl=fisPlan(N),lv=from==='title'?titleSaved:S.level,dur=pl.tw==='tide'?Math.round(FIS.t*XTW.tideT):FIS.t;
+  const pl=fisPlan(N),lv=from==='title'?titleSaved:S.level,dur=fisDur(pl.tw);
   XF={kind:'fissure',label:'Fissure',id:N,N,from,lv,back,plan:pl,tw:pl.tw,title:pl.name,rule:'Two packs and their keeper, in '+dur+' seconds. '+XTW.names[pl.tw]+': '+XTW.text[pl.tw],t:0,dur,full:dur,hold:false,goal:0,n:0,unit:'',state:'run',i:0,of:1,elN:lv>=14?1:0,elK:pl.elK,area:pl.land&&lv>=13?themeOf(bandOf(lv+1)):null,L0:S.L};
   S.level=lv;startLevel(lv);return true;
 }
@@ -3628,30 +3635,34 @@ function bellDef(n){
 }
 const bellBest=kind=>{const b=kind==='day'?ASD.day:ASD.week;return b&&b.key===bellKey(kind)?b:null};
 const bellLine=b=>b?'Mark '+b.mark+' · '+b.score+' of 100 · '+(Math.round(b.time*10)/10)+' s'+(b.cls?' · '+((b.adv&&advRow(b.adv)||[0,CLASSES[b.cls].name])[1]):''):'';
-function bellRow(kind){const pl=bellPlan(kind),b=bellBest(kind);return{kind,name:BELL.names[kind],key:pl.key,floor:pl.floors[0].n+1,hero:pl.N0,floors:pl.floors.map(f=>({floor:f.n+1,name:f.name,waves:f.waves})),twist:{id:pl.tw,name:XTW.names[pl.tw],text:XTW.text[pl.tw]},time:pl.tw==='tide'?Math.round(BELL.t*XTW.tideT):BELL.t,best:b?{...b}:null,line:bellLine(b)}}
+function bellRow(kind){const pl=bellPlan(kind),b=bellBest(kind);return{kind,name:BELL.names[kind],key:pl.key,floor:pl.floors[0].n+1,hero:pl.floors[0].n+1,floors:pl.floors.map(f=>({floor:f.n+1,name:f.name,waves:f.waves})),twist:{id:pl.tw,name:XTW.names[pl.tw],text:XTW.text[pl.tw]},time:pl.tw==='tide'?Math.round(BELL.t*XTW.tideT):BELL.t,best:b?{...b}:null,line:bellLine(b)}}
 const bellInfo=()=>({day:bellRow('day'),week:bellRow('week'),days:ASD.days,weeks:ASD.weeks,streak:ASD.run,top:ASD.top?{...ASD.top}:null,can:!MP.on&&!VS&&!TU&&!XF&&S.mode==='title'});
 function bellScreen(){
   if(MP.on||VS||TU||XF)return false;
   const card=kind=>{const r=bellRow(kind);return{title:r.name,sub:r.key+(kind==='week'?' · three floors, from floor '+r.floor:' · floor '+r.floor),cls:'bellCard',data:{bell:kind},body:r.floors.map(f=>f.name).join(', then ')+'. '+r.twist.name+': '+r.twist.text+' '+(r.best?'Your best: '+r.line+'.':'Not rung yet.'),fn:()=>bellPick(kind)}};
-  show({wide:true,cls:'bellPanel',kick:'The bells · your climb is not touched',title:'Ring a bell',body:'The bell of the day rings one floor, the bell of the week three in a row: the same monsters and the same twist for everyone on the same date. You fight with a seasoned hero of that height, in the class you choose. Nothing of your climb is used or changed, and your best mark is kept in the records.',
+  show({wide:true,cls:'bellPanel',kick:'The bells · your climb is not touched',title:'Ring a bell',body:'The bell of the day rings one floor, the bell of the week three in a row: the same monsters and the same twist for everyone on the same date. You fight with a seasoned hero of the height of that very floor, in the class you choose. Nothing of your climb is used or changed, and your best mark is kept in the records.',
     keys:ASD.days||ASD.weeks?'Days rung: '+ASD.days+(ASD.run>1?' · '+ASD.run+' in a row':'')+' · weeks rung: '+ASD.weeks+(ASD.top?' · best ever: '+ASD.top.mark+' '+ASD.top.score+' ('+ASD.top.key+')':''):'',cards:[card('day'),card('week')],btns:[['Back',titleShow]]});
   return true;
 }
 function bellPick(kind){
   const pl=bellPlan(kind),go=(c,a)=>bellGo(kind,c,a,null);
-  show({wide:true,cls:'bellPanel',kick:BELL.names[kind]+' · '+pl.key+' · a seasoned hero of floor '+pl.N0,title:'Ring it as which class?',cards:Object.entries(CLASSES).map(([id,c])=>({title:c.name,sub:c.gear,body:c.text,data:{cls:id},fn:()=>pl.N0>50?show({wide:true,cls:'bellPanel',kick:BELL.names[kind]+' · '+c.name,title:'Choose your path',cards:c.adv.map(([aid,name,sub,text])=>({title:name,sub,body:text,data:{adv:aid},fn:()=>go(id,aid)})),btns:[['Back',()=>bellPick(kind)]]}):go(id,null)})),btns:[['Back',bellScreen]]});
+  show({wide:true,cls:'bellPanel',kick:BELL.names[kind]+' · '+pl.key+' · a seasoned hero of '+(pl.of>1?'each floor\'s height':'floor '+(pl.floors[0].n+1)),title:'Ring it as which class?',cards:Object.entries(CLASSES).map(([id,c])=>({title:c.name,sub:c.gear,body:c.text,data:{cls:id},fn:()=>pl.N0>50?show({wide:true,cls:'bellPanel',kick:BELL.names[kind]+' · '+c.name,title:'Choose your path',cards:c.adv.map(([aid,name,sub,text])=>({title:name,sub,body:text,data:{adv:aid},fn:()=>go(id,aid)})),btns:[['Back',()=>bellPick(kind)]]}):go(id,null)})),btns:[['Back',bellScreen]]});
+}
+// (round 17) the bell's hero is seasoned for the very floor that is rung (each of the week's three in turn), not for the first floor of its ten: a day whose floor lies high in the ten is no harder than one whose floor lies low
+function bellHero(pl,i,c,a){
+  const f=pl.floors[i],r=seasonedRun(f.n+1,{cls:c,adv:a});newRun();applyRun(r,f.n);
+  {const R=PETS.roster;PETS.active=[];if(R.length){if(resvForm()){const M=manaMax()*(form()==='pet'?.5:1),ord=R.map((e,i)=>i).sort((x,y)=>petRank(R[y])-petRank(R[x]));let sum=0;for(const i of ord){const cst=petCost(R[i]);if(sum+cst<=M){PETS.active.push(i);sum+=cst}}}else PETS.active=[0]}}
 }
 function bellGo(kind,c,a,back){
   if(MP.on||VS||TU||XF||!own(CLASSES,c))return false;
   const pl=bellPlan(kind);
   if(!back){let run=null;try{run=JSON.parse(localStorage.getItem('marrowborn.run')||'null')}catch(e){}back={run,level:S.mode==='title'?titleSaved:storedLevel()}}
-  const r=seasonedRun(pl.N0,{cls:c,adv:a});newRun();applyRun(r,pl.N0-1);
-  {const R=PETS.roster;PETS.active=[];if(R.length){if(resvForm()){const M=manaMax()*(form()==='pet'?.5:1),ord=R.map((e,i)=>i).sort((x,y)=>petRank(R[y])-petRank(R[x]));let sum=0;for(const i of ord){const cst=petCost(R[i]);if(sum+cst<=M){PETS.active.push(i);sum+=cst}}}else PETS.active=[0]}}
+  bellHero(pl,0,c,a);
   const dur=pl.tw==='tide'?Math.round(BELL.t*XTW.tideT):BELL.t;
   XF={kind:'bell',label:BELL.names[kind],id:pl.key,which:kind,plan:pl,back,cls:c,adv:S.adv,tw:pl.tw,title:BELL.names[kind]+' · '+pl.key,rule:(pl.of>1?'Three floors in a row, each in '+dur+' seconds. ':'One floor, in '+dur+' seconds. ')+XTW.names[pl.tw]+': '+XTW.text[pl.tw],t:0,dur,full:dur,hold:false,goal:0,n:0,unit:'',state:'run',i:0,of:pl.of,scores:[],times:[],taken:0,chain:0};
   bellFloor();return true;
 }
-function bellFloor(){const X=XF,f=X.plan.floors[X.i];X.t=0;X.dur=X.full;X.state='run';X.elN=f.n>=14?1:0;X.elK=f.elK;X.area=f.land&&f.n>=13?themeOf(bandOf(f.n+1)):null;RND=xrng(X.plan.seed+X.i*7919);S.level=f.n;startLevel(f.n)}
+function bellFloor(){const X=XF,f=X.plan.floors[X.i];if(X.i>0)bellHero(X.plan,X.i,X.cls,X.adv);X.t=0;X.dur=X.full;X.state='run';X.elN=f.n>=14?1:0;X.elK=f.elK;X.area=f.land&&f.n>=13?themeOf(bandOf(f.n+1)):null;RND=xrng(X.plan.seed+X.i*7919);S.level=f.n;startLevel(f.n)}
 function bellBack(X){applyRun(X.back.run||{},X.back.level);title(X.back.level)}
 function bellOver(win,why){
   const X=XF,kind=X.which,again=()=>{applyRun(X.back.run||{},X.back.level);bellGo(kind,X.cls,X.adv,X.back)};
@@ -3678,7 +3689,7 @@ function xfInfo(){const X=XF;if(!X)return null;return{kind:X.kind,label:X.label,
 function xfBegin(){const X=XF;if(X.kind==='proof')proofBegin();emit('aside',{kind:X.kind,state:'start',id:X.id,title:X.title,rule:X.rule,twist:X.tw,step:X.i+1,of:X.of});
   if(!window.MBAsideBand)floats.push({x:W/2,y:H/2-110,txt:X.title,life:3.2,c:'#9fd0ff',big:1.4})}
 // a blow lands on the hero: glass makes it heavier, a lethal floor makes it a killing one
-const xfBlow=d=>XF.lethal?Math.max(d,P.hp):XF.tw==='glass'?Math.ceil(d*XTW.glassK):d;
+const xfBlow=d=>XF.lethal?Math.max(d,P.hp):XF.tw==='glass'?Math.ceil(d*XTW.glassK):XF.bl?Math.max(1,Math.round(d*XF.bl)):d; // (bl: a proof whose blows weigh less than the floor's)
 function xfEv(name,m){const X=XF;if(!X||X.state!=='run')return;
   if(name==='kill'){if(X.kind==='proof'&&PRF[X.adv].how==='kills'&&m&&m.xb)X.n++;if(X.tw==='tide')X.t=Math.max(0,X.t-XTW.tideK)}
   else if(name==='block'){if(X.kind==='proof'&&PRF[X.adv].how==='blocks')X.n++}
@@ -5186,6 +5197,9 @@ window.MB={tower:TOWER,get trial(){return TR},get doors(){return DOORS},get door
   FISSURE:FIS,get fissures(){return fisInfo()},fissureEnter:(N,back)=>fisEnter(N,back),BELL,get bells(){return bellInfo()},openBells:()=>S.mode==='title'&&bellScreen(),get asides(){return{fissures:ASD.fis,proofs:ASD.proofs}},
   // round 14 (see the contract, section Round 14)
   get tutorial(){return tutInfo()},tutorialStart:c=>tutStart(S.mode==='title'?'title':'class',c),tutorialSkip:()=>{if(!TU)return false;tutEnd(false);return true},tutorialNext:()=>{if(!TU)return false;if(TU.i>=TU.list.length-1)tutEnd(true);else TU.wait=.01;return true},
+  // (round 17) where a point of the arena is on the page (client pixels): {x, y (its foot), top (the head of something `up` tall standing there)}; null when it cannot be told
+  screenOf(x,y,up){const R=MB.renderer;up=up||0;if(R&&R.ok&&R.gameToScreen)return R.gameToScreen(x,y,up);const r=cv.getBoundingClientRect();if(!r.width||!r.height||!V2.bw)return null;
+    const cx=r.left+(x*V2.k+V2.ox)/V2.bw*r.width,cy=r.top+(y*V2.k+V2.oy)/V2.bh*r.height;return{x:cx,y:cy,top:cy-up*V2.k/V2.bh*r.height,ok:true}},
   PCMD,get petCmd(){return cmdInfo()},petCommand:c=>petCommand(c),
   PHASES:PH,get bossPhase(){return phInfo()},
   ALT,alterations:si=>altList(si|0),setAlteration:(si,j)=>altSet(si|0,j|0),get alterationsFree(){return!!P&&altFree()},openSkills:back=>{if(S.cls&&act2()&&!VS)loadout(typeof back==='function'?back:API.hide)},

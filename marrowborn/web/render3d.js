@@ -3214,6 +3214,12 @@ function screenToGame(cx,cy){
   const k=-camera.position.y/dir.y;
   return{x:camera.position.x+dir.x*k,y:camera.position.z+dir.z*k};
 }
+// (round 17) the other way round: where a point of the arena floor (and a point `up` above it) is on the page, in client pixels. For page furniture that has to keep clear of somebody (the thread).
+function gameToScreen(x,y,up){
+  if(!alive)return null;const r=cv.getBoundingClientRect();if(!r.width||!r.height)return null;
+  v3.set(x,0,y).project(camera);const o={x:r.left+(v3.x*.5+.5)*r.width,y:r.top+(.5-v3.y*.5)*r.height,top:0,ok:v3.z<1};
+  v3.set(x,up||0,y).project(camera);o.top=r.top+(.5-v3.y*.5)*r.height;return o;
+}
 function dispose(){
   if(!alive)return;alive=false;R.ok=false;
   glc.hidden=true;glc.style.filter='';cv.style.zIndex='';
@@ -3230,7 +3236,7 @@ glc.style.transition='filter 1.2s';
 glc.hidden=false;
 applyQuality();
 resize();placeCamera(W/2,H/2,fitD);
-R.draw=draw;R.screenToGame=screenToGame;R.dispose=dispose;R.info=()=>renderer.info.render;
+R.draw=draw;R.screenToGame=screenToGame;R.gameToScreen=gameToScreen;R.dispose=dispose;R.info=()=>renderer.info.render;
 // frame(): what is being drawn right now: CSS box, pixel ratio and backing size of #gl, the overlay's backing size and unit, the tier, MSAA
 R.frame=()=>({css:[FR.w,FR.h],pr:FR.pr,gl:[FR.bw,FR.bh],pixels:FR.bw*FR.bh,overlay:[OV.bw,OV.bh],unit:OV.u,tier:Q.tier,msaa:aaMade,shadow:Q.low?0:sun.shadow.mapSize.x,aniso:maxAniso});
 Object.defineProperty(R,'fps',{get(){return Math.round(1000/AUTO.ema)},enumerable:true});Object.defineProperty(R,'autoScale',{get(){return AUTO.k},enumerable:true});Object.defineProperty(R,'auto',{get(){return AUTO.on},set(v){AUTO.on=!!v;if(!v)AUTO.k=1;try{localStorage.setItem('marrowborn.autores',v?'1':'0')}catch(e){}},enumerable:true});Object.defineProperty(R,'perfPrompt',{get(){return AUTO.prompt},set(v){AUTO.prompt=!!v},enumerable:true});R.perfAsk=()=>perfAskForce();Object.defineProperty(R,'needsRestart',{get(){return alive&&wantAA()!==aaMade},enumerable:true});R.settle=()=>{frameWant(seeing);camTarget.x=want.x;camTarget.z=want.z;zoom=want.zoom};R.testHold=false;R.cam=()=>({zoom,want:want.zoom,x:camTarget.x,z:camTarget.z,pull:CAM.pull,lx:CAM.lx,lz:CAM.lz,k:camK(),n:CAM.n,pets:CAM.pets,kick:[CAM.kx,CAM.kz],kickV:[CAM.kvx,CAM.kvz],punch:CAM.punch,hold:HS.t,xray:XR.k,rite:FINV.k});R.testObstacles=null;R.testAllies=null;R.testEchoes=null;R.testRemotes=null;R.testTrial=null;R.testApex=null;R.testFields=null;R.testArcs=null;R.testBand=null;R.testVs=null;R.memberColor=memberColor;R.teamColor=t=>cssOf(teamHex(t));R.vsColor=(idx,team)=>cssOf(vsHex(idx,team));R.spectate=spectate;R.scene=scene;R.camera=camera;R.ok=true;

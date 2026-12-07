@@ -185,6 +185,15 @@ guard('records',function(){
     if(c&&lv+1>c.best)c.best=lv+1;
     saveRec();
   });
+  // (round 17) an aside (a proof, a fissure, a bell) is no floor of the climb, but the time spent and the kills made in it are the player's: they go into the totals when its room is emptied or it is lost
+  var asd={on:false,k0:0,t0:0};
+  listen('aside',function(d){
+    if(inMp()||!d)return;
+    if(d.state==='start'){asd.on=true;asd.k0=stat('kills');asd.t0=Date.now();return}
+    if((d.state==='clear'||d.state==='fail')&&asd.on){asd.on=false;
+      var c=classRec(MB.S&&MB.S.cls),k=stat('kills'),dk=Math.max(0,Math.floor(k>=asd.k0?k-asd.k0:k)),dt=Math.max(0,Math.round(d.state==='clear'&&num(d.time)>0?num(d.time):MB.stats&&num(MB.stats.levelTime)>0?num(MB.stats.levelTime):(Date.now()-asd.t0)/1000));
+      if(dt>36000)dt=0;rec.time+=dt;rec.kills+=dk;if(c){c.time+=dt;c.kills+=dk}saveRec()}
+  });
   listen('classpicked',function(d){
     if(inMp())return;
     var c=classRec(d.cls||(MB.S&&MB.S.cls));
@@ -525,10 +534,30 @@ guard('thread',function(){
   stage.appendChild(box);
   var cur=null,idx=0,left=0,lastT=0,HOLD=5.2,wait=0; // wait: the glimpse of the floors ahead has the foot of the arena for the first seconds of a floor
   function put(){line.textContent=cur.lines[idx];line.classList.remove('in');void line.offsetWidth;line.classList.add('in');pips.textContent='';for(var i=0;i<cur.lines.length;i++)pips.appendChild(h('i',{class:i<idx?'on':i===idx?'cur':''}))}
-  function end(){cur=null;box.classList.remove('on');box.hidden=true}
+  function end(){cur=null;box.classList.remove('on');box.hidden=true;upNow=null}
+  // (round 17) where it lies. Two places: the foot of the arena, and under the top of the HUD (class tr-up). It never lies over the hero: when the hero stands under it, it goes to the other place; and where one of the two
+  // places is outside the picture of the arena altogether (the 2D view on a phone held upright leaves a band free above it), it stays there. Its top place is measured: below whatever of the HUD stands in its column.
+  var upNow=null,TOPHUD=['.vitals','#hp','#mana','.togs','#bossBar','#bossName','#bossBrk','#bossHz','#mbArea','.trialHud','#mbCmd','#mbChain','#vsHud','#mpParty','#pauseB'];
+  function rc(e){var r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]}
+  function lap(a,b,m){m=m||0;return a[0]<b[2]+m&&b[0]<a[2]+m&&a[1]<b[3]+m&&b[1]<a[3]+m}
+  function setUp(v){box.classList.toggle('tr-up',v);if(!v)return;box.style.setProperty('--thr-top','0px');var a=rc(box),sr=stage.getBoundingClientRect(),u=parseFloat(getComputedStyle(box).getPropertyValue('--u'))||1,y=sr.top+8*u;
+    for(var i=0;i<TOPHUD.length;i++){var e=doc.querySelector(TOPHUD[i]);if(!e||e.hidden)continue;var cs=getComputedStyle(e);if(cs.display==='none'||cs.visibility==='hidden')continue;var r=rc(e);if(r[2]-r[0]<1||r[3]-r[1]<1||r[1]>sr.top+sr.height*.45)continue;if(r[0]<a[2]&&a[0]<r[2])y=Math.max(y,r[3]+6*u)}
+    box.style.setProperty('--thr-top',Math.round(y-sr.top)+'px')}
+  function place(){try{if(!cur||box.hidden||typeof MB.screenOf!=='function')return;var P=MB.P;if(!P)return;
+    var s=MB.screenOf(P.x,P.y,58);if(!s)return;var hw=Math.max(14,(s.y-s.top)*.42),hero=[s.x-hw,s.top-4,s.x+hw,s.y+hw*.5];
+    var was=box.classList.contains('tr-up');setUp(false);var foot=rc(box);setUp(true);var up=rc(box);
+    var a=MB.screenOf(0,0,0),b=MB.screenOf(MB.W,MB.H,0),flat=!(MB.renderer&&MB.renderer.ok),pic=flat&&a&&b?[a.x,a.y,b.x,b.y]:null,want=upNow===null?false:was;
+    if(pic&&!lap(up,pic))want=true;else if(pic&&!lap(foot,pic))want=false;
+    else{var now=want?up:foot,other=want?foot:up;if(lap(now,hero,upNow===null?26:10)&&!lap(other,hero,upNow===null?0:22))want=!want}
+    setUp(want);upNow=want;nowRc=want?up:foot}catch(e){}}
+  // between two looks (the timer below) the hero may walk under it: every frame only the hero's place is compared with where the lines lie now, and a real look follows when they meet
+  var nowRc=null;
+  function watch(){try{if(cur&&!box.hidden&&nowRc&&MB.P&&typeof MB.screenOf==='function'){var s=MB.screenOf(MB.P.x,MB.P.y,58);if(s){var hw=Math.max(14,(s.y-s.top)*.42);if(lap(nowRc,[s.x-hw,s.top-4,s.x+hw,s.y+hw*.5],12))place()}}}catch(e){}
+    if(cur)requestAnimationFrame(watch);else watching=false}
+  var watching=false;
   function show(t,force){if(!t)return false;if(!force&&seen.indexOf(t.floor)>=0)return false;if(seen.indexOf(t.floor)<0){seen.push(t.floor);store.set('thread',seen)}
     cur=t;idx=0;left=HOLD+1.2;wait=force?0:4;top.textContent='Floor '+t.floor+' · '+t.title;put();if(!wait)up();return true}
-  function up(){lastT=Date.now();box.hidden=false;void box.offsetWidth;box.classList.add('on')}
+  function up(){lastT=Date.now();box.hidden=false;upNow=null;place();void box.offsetWidth;box.classList.add('on');if(!watching){watching=true;requestAnimationFrame(watch)}}
   skip.addEventListener('pointerdown',function(e){e.stopPropagation();e.preventDefault();blip();end()});
   skip.addEventListener('click',function(e){e.stopPropagation();end()});
   // the lines move on only while the fight is in view; a screen over the arena holds them
@@ -537,6 +566,7 @@ guard('thread',function(){
     if(s.mode==='title'||s.mode==='dead'||inMp()||MB.aside||MB.tutorial){end();return}
     var playing=s.mode==='play'&&!s.paused&&(!layer||layer.hidden);if(!playing)return;
     if(wait>0){wait-=dt;if(wait<=0)up();return}
+    place();
     left-=dt;if(left>0)return;
     if(idx<cur.lines.length-1){idx++;left=HOLD;put()}else end();
   }catch(e){}},200);
@@ -544,7 +574,7 @@ guard('thread',function(){
   // a new skeleton, or a new class, hears it from the start
   listen('classpicked',function(d){if(inMp())return;seen=[];store.set('thread',seen)});
   listen('title',end);listen('death',end);
-  MB.thread={get on(){return !!cur},get shown(){return !!cur&&!box.hidden},get index(){return cur?idx:-1},get seen(){return seen.slice()},at:threadFor,show:function(floor){return show(threadFor(floor),true)},skip:function(){var was=!!cur;end();return was},
+  MB.thread={get on(){return !!cur},get shown(){return !!cur&&!box.hidden},get index(){return cur?idx:-1},get up(){return !!upNow},place:place,get seen(){return seen.slice()},at:threadFor,show:function(floor){return show(threadFor(floor),true)},skip:function(){var was=!!cur;end();return was},
     heard:function(){return seen.slice().sort(function(a,b){return a-b}).map(threadFor).filter(Boolean)}};
 });
 
