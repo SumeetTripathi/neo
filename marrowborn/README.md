@@ -51,8 +51,8 @@ Tutorial (a short lesson, skippable step by step) and The bells.
 - **Dynamic camera (3.8)** with a camera-distance setting, **versus refit (3.9)**, phone layout fixes (3.9).
 - **The frame (4.0, 4.4).** Three stat points per floor in five stats (Sinew, Nerve, Marrow, Breath, Omen); they
   can be placed by hand, taken back at any time, or left even automatically. Every point is strength you keep; the
-  Spire grows at the pace of an even frame, so an even frame keeps level and a focused one gets ahead in its stat
-  (by about a fifth at most) and falls a little behind in the others.
+  Spire grows at the pace of an even frame, so an even frame keeps level; a focused one clears floors up to about
+  a fifth faster, or stands about a fifth sturdier, and falls a little behind in the stats it leaves alone.
 - **Alterations (4.0).** Every class skill has three alterations that open as you climb; one is active per skill.
 - **Faces of a tyrant (4.0).** Tenth-floor monsters shift at two thirds and one third of their health: a short
   warded beat, then a new attack and a hazard of the floor.
@@ -88,7 +88,8 @@ Tutorial (a short lesson, skippable step by step) and The bells.
   - *Touch:* on a phone held upright the stick ring follows the button-size setting.
 - **4.4.**
   - *The frame* reads as growth: the screen shows what each stat has given and what the next point gives. Old
-    saves keep their points. An even frame fights exactly as in 4.3.
+    saves keep their points. An even frame fights exactly as in 4.3; a frame with everything in one stat is less
+    extreme than it was, both in what it is good at and in what it neglects.
   - *Dare floors* replace the dares that rode on ordinary fights (see above); the map shows them.
   - *The Vigil:* a blow that lands on a keeper dims the lamp again (the rule had been switched off by accident
     since 4.1). The lamp keeps 10 lives (13 for two keepers, 16 for three).

@@ -2474,7 +2474,7 @@ function seasonedRun(N,o){
   let tr=0;for(let f=12;f<n;f++)if(isTrial(floorKind(f)))tr++;tr=Math.round(tr*SK2);
   const kn=SKLV.filter(l=>N>=l).length;let load=SEASLOAD[c].filter(i=>i<kn);for(let v=0;load.length<NSK;v++)if(!load.includes(v))load.push(v);load=load.slice(0,NSK);if(apex)load=[...load.slice(0,3),10,11,12];
   const petCls=c==='necro'||adv==='beastmaster',want=petCls?(N>100?8:4):c==='mage'?(N>100?5:3):1,pets=[];
-  for(let f=n-1;f>=8&&pets.length<want;f--){const fk=floorKind(f);if(fk==='guardian'||fk==='survive'||fk==='guard')continue;const L=levelDef(f);if(L.kind==='mimic')continue;const e=petEntry(f,L);e.plv=Math.min(PLVMAX,Math.round((n-1-f)*SK2));pets.push(e)}
+  for(let f=n-1;f>=8&&pets.length<want;f--){const fk=floorKind(f);if(fk==='guardian'||fk==='survive'||fk==='guard')continue;const L=levelDef(f);if(L.kind==='mimic'||L.open)continue; /* (round 18: the Rush and the Ember leave no monster to bind either) */ const e=petEntry(f,L);e.plv=Math.min(PLVMAX,Math.round((n-1-f)*SK2));pets.push(e)}
   return{cls:c,adv,apex,b,eq,scrap:0,load,pets,pet:[],rev:1,st:{bestLevel:n},level:n,tr,door:null};
 }
 function startAt(N,o){
@@ -2686,7 +2686,7 @@ function finish(){
 // The floor is always cleared by playing it through; a dare that is met raises the mark and makes the drop luckier, a missed one costs nothing. No packs, no elite and no hazard of the land on a dare floor.
 const DARES={kinds:['hunt','unscathed','holdout','protect'],titles:{hunt:'The Quarry',unscathed:'Clean Hands',holdout:'The Rush',protect:'The Ember'},dur:{hunt:12,unscathed:0,holdout:14,protect:0},
   rules:{hunt:'This floor\'s monster is a quarry: alone, quick and marked. Bring it down within 12 seconds, before it turns at bay.',unscathed:'Its monster comes alone. Clear this floor without taking a single wound.',holdout:'No monster holds this floor: a swarm comes. Stay above half your health for 14 seconds.',protect:'Besiegers come for the ember. Keep it alight until the last of them has fallen.'},
-  huntHp:.6,huntSpd:1.1,handsHp:.75,ember:5,emberMp:2,siegeN:6,siegeGap:2.6,rushGap:2.4,rushN:3,rushBig:2};
+  huntHp:.6,huntSpd:1.1,handsHp:.75,ember:5,emberMp:2,siegeN:6,siegeGap:2.6,rushGap:1.8,rushN:5,rushBig:1,rushMore:1};
 let DRE=null;
 const dareOf=n=>n>=12&&n%3===0?DARES.kinds[Math.floor(n/3)%4]:null;
 const OBJ=()=>TR&&TR.obj||(DRE&&DRE.state==='run'&&DRE.obj)||null;
@@ -2700,7 +2700,7 @@ function dareEnd(state,why){
   const d=DRE;if(!d||d.state!=='run')return;d.state=state;const ok=state==='done';d.why=ok?'':why||'missed';
   if(!window.MBDareBand)floats.push({x:W/2,y:H/2-110,txt:d.title+(ok?': met':': '+d.why),life:2,c:ok?'#7fd66b':'#ff8a4c',big:1.4}); // (round 13) with the band of tower.js on the page the band says it, and no title floats over the top of the screen
  if(ok)sfx(660,.3,'triangle',.2,1320);else sfx(240,.3,'sawtooth',.16,120);
-  if(d.kind==='protect'&&!CL())for(const m of mons)if(m.siege)m.siege=false; // the besiegers turn on the heroes
+  if(d.kind==='protect'&&!CL())for(const m of mons)if(m.siege){m.siege=false;m.st='idle';m.t=.5} // the besiegers turn on the heroes (round 18: from rest. One caught in its wind-up kept that state for its own kind's moves, which had no target for it: a Gravel Fist leapt to nowhere and could never be felled)
   if(d.kind==='hunt'&&!ok)for(const m of mons)m.quarry=false;
   if(d.kind==='hunt'&&!ok&&!CL()&&boss&&boss.hp>0){boss.rage=true;floats.push({x:boss.x,y:boss.y-boss.r-18,txt:'At bay',life:1.4,c:'#ff5b6e'})} // the quarry that was not caught in time turns on its hunters
   dareEv(state)}
@@ -2720,7 +2720,7 @@ function dareStep(dt){
     if(d.t>=d.dur){d.over=true;d.left=0;if(d.state==='run')dareEnd('done');return floorClear()}
     if(!mons.length&&d.nextT-d.t>.8)d.nextT=d.t+.8;
     if(d.t>=d.nextT&&d.t<d.dur-2){d.nextT=d.t+DARES.rushGap;const far=py>H/2?150:H-150;
-      if(d.pk%DARES.rushBig===0){const kind=LESSER[(n+d.pk)%LESSER.length];lesser(kind,W/2+(d.pk%4?150:-150),far,GENHP[kind]*genMul(n)*.085)}
+      for(let j=0,nb=(d.pk%DARES.rushBig===0?1:0)+(d.pk%2?DARES.rushMore:0);j<nb;j++){const kind=LESSER[(n+d.pk+j)%LESSER.length];lesser(kind,W/2+((d.pk+j)%2?150:-150)*(1+j*.6),far,GENHP[kind]*genMul(n)*.085)}
       for(let j=0;j<DARES.rushN+(MP.on?mpPack():0);j++)if(mons.length<14){const g=GATES[(d.pk+j*3)%GATES.length],m=spawn('mite',g[0],g[1]);m.t=1}d.pk++}}
   else if(k==='protect'){ // the besiegers are the floor: when the last has fallen it is cleared
     if(d.pk<d.goal){if(d.t>=d.nextT){d.nextT=d.t+DARES.siegeGap;const m=siegeSpawn(d.pk++);if(d.state!=='run')m.siege=false}}
@@ -5328,7 +5328,7 @@ if(location.hash.startsWith('#dev'))window.__mb={get XF(){return XF},xfDrop,hurt
   // petNew: only make the roster entry. petTry: put it on the roster and the active list if what is held stays within `budget` mana (then call field()). petInfo(e): power, cost, health, blows. hurtPet(a, blow): hurt a pet as a monster would.
   petNew:(kind,o)=>{o=o||{};const ty=kind==='tyrant';if(ty)kind='hollow';const b=SPEC[kind];if(!b)return null;const mods=(Array.isArray(o.mods)?o.mods:o.perk?[o.perk]:[]).filter((x,i,l)=>MODS.includes(x)&&l.indexOf(x)===i);
     return{kind,ai:b.ai||kind,name:o.name||(ty?'Tyrant of Ash Road':PRE[PETS.roster.length*3%10]+' '+b.name.replace('The ','')),col:ty?'#8c2f39':TINT[(PETS.roster.length*3+kind.length)%10],r:b.r+(ty?6:2),plv:o.plv|0,lv:Number.isInteger(o.lv)?Math.max(8,o.lv):Math.max(8,S.level),mods,perk:mods[0]||null,crown:ty||b.crown?1:0}},
-  petAt:(lv,plv)=>{const e=petEntry(lv,levelDef(lv));e.plv=Math.min(PLVMAX,plv|0);return e},
+  petAt:(lv,plv)=>{const dv=window.__mb&&window.__mb.over,e=petEntry(lv,levelDef(lv,dv&&dv.dare==='none'&&floorKind(lv)==='dare'?'fight':undefined)); /* (round 18: with the dev override "no dares" the floor behind is the ordinary fight too, so a measured hero's roster is the one of 4.3) */e.plv=Math.min(PLVMAX,plv|0);return e},
   petTry:(kind,o,budget)=>{const e=typeof kind==='object'?kind:window.__mb.petNew(kind,o);if(!e||petHeld()+petCost(e)>budget)return null;PETS.roster.push(e);PETS.active.push(PETS.roster.length-1);return e},
   field:()=>{const m=fieldPets(true);hud();return m.length},petInfo:e=>petInfo(e),hurtPet:(a,d)=>hurtPet(a,d),blow:h=>blow(h),petScale:n=>petScale(n===undefined?S.level:n),GREF,PHP,blowAt,
   // mana(v): set the free mana (v undefined: just read MB.mana). well(n): set the Wellspring count and rebuild the pool at once.
