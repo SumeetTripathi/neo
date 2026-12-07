@@ -550,16 +550,18 @@ guard('thread',function(){
   function setUp(v){box.classList.toggle('tr-up',v);if(!v)return;box.style.setProperty('--thr-top','0px');var a=rc(box),sr=stage.getBoundingClientRect(),u=parseFloat(getComputedStyle(box).getPropertyValue('--u'))||1,y=sr.top+8*u;
     for(var i=0;i<TOPHUD.length;i++){var e=doc.querySelector(TOPHUD[i]);if(!e||e.hidden)continue;var cs=getComputedStyle(e);if(cs.display==='none'||cs.visibility==='hidden')continue;var r=rc(e);if(r[2]-r[0]<1||r[3]-r[1]<1||r[1]>sr.top+sr.height*.45)continue;if(r[0]<a[2]&&a[0]<r[2])y=Math.max(y,r[3]+6*u)}
     box.style.setProperty('--thr-top',Math.round(y-sr.top)+'px')}
-  function place(){try{if(!cur||box.hidden||typeof MB.screenOf!=='function')return;var P=MB.P;if(!P)return;
-    var s=MB.screenOf(P.x,P.y,58);if(!s)return;var hw=Math.max(14,(s.y-s.top)*.42),hero=[s.x-hw,s.top-4,s.x+hw,s.y+hw*.5];
+  function place(hb){try{if(!cur||box.hidden||typeof MB.screenOf!=='function')return;var P=MB.P;if(!P)return;
+    var s=MB.screenOf(P.x,P.y,58);if(!s)return;var hw=Math.max(14,(s.y-s.top)*.42),hero=hb&&hb.length===4?hb:[s.x-hw,s.top-4,s.x+hw,s.y+hw*.5];
     var was=box.classList.contains('tr-up');setUp(false);var foot=rc(box);setUp(true);var up=rc(box);
     var a=MB.screenOf(0,0,0),b=MB.screenOf(MB.W,MB.H,0),flat=!(MB.renderer&&MB.renderer.ok),pic=flat&&a&&b?[a.x,a.y,b.x,b.y]:null,want=upNow===null?false:was;
     if(pic&&!lap(up,pic))want=true;else if(pic&&!lap(foot,pic))want=false;
     else{var now=want?up:foot,other=want?foot:up;if(lap(now,hero,upNow===null?26:10)&&!lap(other,hero,upNow===null?0:22))want=!want}
     setUp(want);upNow=want;nowRc=want?up:foot}catch(e){}}
   // between two looks (the timer below) the hero may walk under it: every frame only the hero's place is compared with where the lines lie now, and a real look follows when they meet
-  var nowRc=null;
-  function watch(){try{if(cur&&!box.hidden&&nowRc&&MB.P&&typeof MB.screenOf==='function'){var s=MB.screenOf(MB.P.x,MB.P.y,58);if(s){var hw=Math.max(14,(s.y-s.top)*.42);if(lap(nowRc,[s.x-hw,s.top-4,s.x+hw,s.y+hw*.5],12))place()}}}catch(e){}
+  // (the hero's box is stretched three frames ahead along its walk, so that on a slow frame rate the lines have gone before the hero arrives)
+  var nowRc=null,lastS=null;
+  function watch(){try{if(cur&&!box.hidden&&nowRc&&MB.P&&typeof MB.screenOf==='function'){var s=MB.screenOf(MB.P.x,MB.P.y,58);if(s){var hw=Math.max(14,(s.y-s.top)*.42),dx=lastS?s.x-lastS[0]:0,dy=lastS?s.y-lastS[1]:0;lastS=[s.x,s.y];if(Math.abs(dx)>hw*6||Math.abs(dy)>hw*6)dx=dy=0;
+      var hb=[s.x-hw+Math.min(0,dx*3),s.top-4+Math.min(0,dy*3),s.x+hw+Math.max(0,dx*3),s.y+hw*.5+Math.max(0,dy*3)];if(lap(nowRc,hb,12))place(hb)}}else lastS=null}catch(e){}
     if(cur)requestAnimationFrame(watch);else watching=false}
   var watching=false;
   // (round 17) in co-op every hero of the party is told the piece on its own page, once per session (seenMp: kept apart from what the single climb has heard, and not stored); not in versus
@@ -584,7 +586,7 @@ guard('thread',function(){
   // a new skeleton, or a new class, hears it from the start
   listen('classpicked',function(d){if(inMp())return;seen=[];store.set('thread',seen)});
   listen('title',end);listen('death',end);
-  MB.thread={get on(){return !!cur},get shown(){return !!cur&&!box.hidden},get index(){return cur?idx:-1},get up(){return !!upNow},place:place,get seen(){return seen.slice()},at:threadFor,show:function(floor){return show(threadFor(floor),true)},skip:function(){var was=!!cur;end();return was},
+  MB.thread={get on(){return !!cur},get shown(){return !!cur&&!box.hidden},get index(){return cur?idx:-1},get up(){return !!upNow},place:function(){place()},get seen(){return seen.slice()},at:threadFor,show:function(floor){return show(threadFor(floor),true)},skip:function(){var was=!!cur;end();return was},
     heard:function(){return seen.slice().sort(function(a,b){return a-b}).map(threadFor).filter(Boolean)}};
 });
 
