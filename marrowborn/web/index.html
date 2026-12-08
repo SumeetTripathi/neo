@@ -355,6 +355,11 @@ kbd{font-family:var(--display);font-weight:600;font-size:.86em;letter-spacing:.0
 .wrap #pad{width:calc(calc(var(--u)*120)*var(--mb-pad,max(1,var(--mb-btn))));height:calc(calc(var(--u)*120)*var(--mb-pad,max(1,var(--mb-btn))))}/* (round 17) --mb-pad: the ring's own factor, set by extras.js from the size setting */
 .mb-left .touch{flex-direction:row-reverse}
 .mb-left .touch .acts{grid-template-columns:var(--a) var(--s) var(--s);grid-template-areas:"dash s6 s5" "atk s4 s3" "atk s2 s1";margin-left:0;margin-right:auto}
+/* (round 19) html.mb-tall (set by extras.js on an upright phone where a large ring leaves no room for three columns): two columns of four, the first skills and Strike still nearest the thumb */
+@media (max-width:420px){.mb-tall .wrap .touch .acts{grid-template-columns:var(--s) var(--a);grid-template-rows:repeat(4,var(--s));grid-template-areas:"s5 s6" "s3 s4" "s1 s2" "dash atk"}
+  .mb-tall.mb-left .wrap .touch .acts{grid-template-columns:var(--a) var(--s);grid-template-areas:"s6 s5" "s4 s3" "s2 s1" "atk dash"}
+  /* the taller block reaches the floor strip shown at the start of a floor: the strip keeps to the side the ring is on, and drops the floors ahead when they do not fit */
+  .mb-tall .mbt-peek{justify-self:start;max-width:calc(100% - calc(calc(var(--u)*132)*var(--mb-btn,1)) - calc(var(--u)*34));overflow:hidden;flex-wrap:nowrap}.mb-tall .mbt-pkup{display:none}.mb-tall.mb-left .mbt-peek{justify-self:end}}
 
 /* ---- extras.js: settings, records and story layer over the arena; hint toast ---- */
 #mbx{grid-area:1/1;position:relative;z-index:3;display:grid;place-items:start center;width:100%;height:100%;padding:calc(var(--u)*16);box-sizing:border-box;min-width:0;min-height:0;overflow:auto;

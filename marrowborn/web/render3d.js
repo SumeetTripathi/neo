@@ -466,6 +466,44 @@ function openTop(m,X0,X1,Z0,Z1,y){
   ng.computeBoundingSphere();src.dispose();bg.dispose();m.geometry=ng;
 }
 const CLIPA=new THREE.Plane(new THREE.Vector3(0,0,-1),1e7),CLIPB=new THREE.Plane(new THREE.Vector3(0,-1,0),1.5),CLIPS=[CLIPA,CLIPB];
+/* (round 19) glass. What stands between a camera behind the hero and the hero is not cut away any more: it fades to glass, as a pillar does in the view from above. The solid scenery is still drawn up to the
+   cutting planes (CLIPS, as in round 18); every scenery mesh has a twin (E.glass) that draws exactly the part beyond them (GLASS: the same two planes turned round) as glass: the mesh's own material, see-through
+   (GLASSK.k of its opacity deep in, solid at the planes and fading over GLASSK.band units, so there is no edge), without writing depth, so nothing behind it is lost. The twins are drawn only while the view
+   stands behind; and while the Camera setting is Above the scenery carries no planes at all (cutMats): that view is drawn by the same shaders as before round 18. */
+const GLASSA=new THREE.Plane(new THREE.Vector3(0,0,1),-1e7),GLASSB=new THREE.Plane(new THREE.Vector3(0,1,0),-1.5),GLASS=[GLASSA,GLASSB],GLASSK={k:.3,band:36,rise:12};
+const GLASS_FS=['float mbGlassA=1.0;','#if NUM_CLIPPING_PLANES == 2','{float mbA=clippingPlanes[0].w-dot(vClipPosition,clippingPlanes[0].xyz),mbB=clippingPlanes[1].w-dot(vClipPosition,clippingPlanes[1].xyz);',
+  ' if(mbA<0.0||mbB<0.0)discard;',' mbGlassA=mix(1.0,'+GLASSK.k.toFixed(3)+',smoothstep(0.0,'+GLASSK.band.toFixed(1)+',mbA)*smoothstep(0.0,'+GLASSK.rise.toFixed(1)+',mbB));}','#endif'].join('\n');
+function glassCompile(base){return function(sh,r){if(base)base(sh,r);sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>',GLASS_FS).replace('#include <dithering_fragment>','#include <dithering_fragment>\n gl_FragColor.a*=mbGlassA;')}}
+function glassMat(m,cache){
+  let g=cache.get(m);if(g!==undefined)return g;
+  if(!m||m.isShaderMaterial||m.userData.mbGlow||m.blending===THREE.AdditiveBlending||m.visible===false){cache.set(m,null);return null}
+  g=m.clone();const base=m.onBeforeCompile&&m.onBeforeCompile!==THREE.Material.prototype.onBeforeCompile?m.onBeforeCompile:null,key='mbGlass|'+(base?base.toString().length+base.name:'')+'|'+(typeof m.customProgramCacheKey==='function'?m.customProgramCacheKey():'');
+  g.onBeforeCompile=glassCompile(base);g.customProgramCacheKey=()=>key;g.userData=Object.assign({},m.userData,{mbGlass:true});
+  g.transparent=true;g.depthWrite=false;g.clippingPlanes=GLASS;g.clipIntersection=false;g.clipShadows=false;cache.set(m,g);return g}
+// the twins of everything in `root` that stands up from the ground (called once, when the place is built)
+function glassBuild(E){
+  const root=E.root,list=[],cache=new Map();E.glass=[];E.glassOn=false;
+  root.updateMatrixWorld(true);
+  root.traverse(o=>{if(o.isMesh&&!o.isSprite&&!o.userData.mbLine&&!o.userData.mbGlass&&o.geometry&&o.material)list.push(o)});
+  for(const o of list){
+    if(!o.isInstancedMesh){const gm=o.geometry;if(!gm.boundingBox)gm.computeBoundingBox();const bb=gm.boundingBox;if(bb){_gb.copy(bb).applyMatrix4(o.matrixWorld);if(_gb.max.y<=2)continue}} // what lies flat on the ground is never cut: no twin
+    const ms=Array.isArray(o.material)?o.material.map(m=>glassMat(m,cache)):glassMat(o.material,cache);if(Array.isArray(ms)?ms.every(m=>!m):!ms)continue;
+    const mat=Array.isArray(ms)?ms.map(m=>m||GLASS_NONE):ms;let c;
+    if(o.isInstancedMesh){c=new THREE.InstancedMesh(o.geometry,mat,0);c.instanceMatrix=o.instanceMatrix;if(o.instanceColor)c.instanceColor=o.instanceColor;c.count=o.count;c.frustumCulled=false;c.userData.mbOf=o}else c=new THREE.Mesh(o.geometry,mat);
+    c.userData.noOutline=true;c.userData.mbGlass=true;c.name='mbGlass';c.matrixAutoUpdate=false;c.castShadow=false;c.receiveShadow=o.receiveShadow;c.renderOrder=o.renderOrder;c.visible=false;o.add(c);E.glass.push(c)}
+  // the materials that carry the cutting planes (so they can be taken off while the view is the one from above)
+  E.cutMats=[];root.traverse(o=>{const m=o.material;if(!m||o.isSprite||o.userData.mbGlass)return;for(const q of Array.isArray(m)?m:[m])if(q&&q.clippingPlanes===CLIPS&&!E.cutMats.includes(q))E.cutMats.push(q)});E.cutOn=true;
+}
+const _gb=new THREE.Box3(),GLASS_NONE=new THREE.MeshBasicMaterial({visible:false});
+// every frame: planes on the scenery only while the Camera setting is Behind (a change of the setting, not of the moment: the last rite must not swap shaders); the glass only while the view stands behind
+function glassStep(){
+  const E=env;if(!E||!E.glass)return;
+  const want=!!(MB.settings&&MB.settings.cam==='behind')||CH.w>0;
+  if(want!==E.cutOn){E.cutOn=want;for(const q of E.cutMats){q.clippingPlanes=want?CLIPS:null;q.clipIntersection=want;q.needsUpdate=true}}
+  const on=CH.w>.5&&E.cutOn&&R.testGlass!==false; // (R.testGlass = false: the bare cut of round 18, for comparison)
+  if(on!==E.glassOn){E.glassOn=on;for(const c of E.glass)c.visible=on}
+  if(on)for(const c of E.glass)if(c.isInstancedMesh){const o=c.userData.mbOf;if(o&&c.count!==o.count)c.count=o.count}
+}
 function buildEnv(key,low,wide){
   OUT_X=wide?1500:620;
   const crypt=key==='crypt',km=crypt?null:/^h(-?[\d.]+)(?:b(\d+))?$/.exec(key),hue=crypt?208:km?+km[1]||0:+key.slice(1)||0,far=!!(km&&km[2]!==undefined),bi=far?+km[2]:0,area=crypt?'crypt':far?'far':AREA_BY_HUE[hue]||'pass';
@@ -742,6 +780,7 @@ function buildEnv(key,low,wide){
   // (round 18) everything that stands here can be cut away where it would hide the hero from a camera behind it (CLIPS: beyond a line AND above the ground, so the ground itself stays)
   root.traverse(o=>{const m=o.material;if(!m||o.isSprite)return;for(const q of Array.isArray(m)?m:[m])if(q&&!q.userData.mbGlow&&q.blending!==THREE.AdditiveBlending){q.clippingPlanes=CLIPS;q.clipIntersection=true}});
   if(!low)ST.outline(root,{thickness:1.25,clip:CLIPS});
+  glassBuild(E);
   scene.add(root);
   return E;
 }
@@ -2723,20 +2762,20 @@ function camStep(dt,sight){
    and on a tenth floor (CHASE.boss). A wall behind the hero pushes it up and in instead of letting it leave the room (CH.t). MB.viewYaw is its azimuth: the rules turn the stick and the keys by it, so
    "up" is always away from the camera. Not in versus (the tilted view frames both fighters alike, this one would not), not without sight (the root, the dark), not during the last rite: there the
    view goes back above (CH.w is the blend, 0 above .. 1 behind). CHV = the ground direction from the hero to the camera and how much longer a body's shadow on the view is than above: pillars and the x-ray use it. */
-const CHASE={tilt:.56,tiltBoss:.62,z:.5,zMin:.3,zMax:.74,boss:.1,pull:1.5,ahead:64,turn:1.15,turnT:2.3,gain:2.2,dead:.1,back:.62,blend:4.5,wall:-900,ref:1650,side:175,steep:2.4,close:520,cut:6};
+const CHASE={tilt:.56,tiltBoss:.62,z:.5,zMin:.3,zMax:.74,boss:.1,pull:1.5,ahead:64,turn:1.15,turnT:2.3,gain:2.2,dead:.1,back:.62,blend:4.5,wall:-900,ref:1650,side:175,steep:2.4,close:520,cut:6,speed:{slow:.65,standard:1,fast:1.5}}; // speed (round 19): the setting camTurn
 const CH={w:0,h:-Math.PI/2,has:false,t:1,d:0,tilt:.56,x:W/2,z:H/2,az:0,on:false},CHV={cx:0,cz:1,k:1};
 const wrapPi=a=>{a=(a+Math.PI)%(Math.PI*2);if(a<0)a+=Math.PI*2;return a-Math.PI};
 function chaseOn(sight){const P=MB.P,S=MB.S;return !!(MB.settings&&MB.settings.cam==='behind'&&P&&sight&&!VS.on&&!(MB.mp&&MB.mp.vs)&&!FINV.on&&(S.mode==='play'||S.mode==='clear'||S.mode==='reward'||S.mode==='dead'))}
 function chaseStep(dt,sight){
   const P=MB.P,S=MB.S,on=chaseOn(sight);CH.on=on;
   CH.w+=((on?1:0)-CH.w)*(1-Math.exp(-dt*CHASE.blend));if(CH.w<.002&&!on)CH.w=0;if(CH.w>.998&&on)CH.w=1;
-  if(!P||!(CH.w>0)){CH.has=false;MB.viewYaw=0;CHV.cx=0;CHV.cz=1;CHV.k=1;return}
+  if(!P||!(CH.w>0)){CH.has=false;MB.viewYaw=0;MB.viewBehind=false;CHV.cx=0;CHV.cz=1;CHV.k=1;return}
   // the heading it turns after: toward a chosen target, else where the hero faces
-  let h=P.face||0,rate=CHASE.turn;
-  {let lk=null;try{lk=MB.lock}catch(e){}if(lk&&lk.id&&lk.hard&&S.mode==='play'){const dx=lk.x-P.x,dy=lk.y-P.y;if(dx*dx+dy*dy>900){h=Math.atan2(dy,dx);rate=CHASE.turnT}}}
+  const spd=CHASE.speed[MB.settings&&MB.settings.camTurn]||1;let h=P.face||0,rate=CHASE.turn*spd;
+  {let lk=null;try{lk=MB.lock}catch(e){}if(lk&&lk.id&&lk.hard&&S.mode==='play'){const dx=lk.x-P.x,dy=lk.y-P.y;if(dx*dx+dy*dy>900){h=Math.atan2(dy,dx);rate=CHASE.turnT*spd}}}
   if(!CH.has){CH.h=on&&S.mode==='play'&&S.banner>2.6?-Math.PI/2:CH.w<.05?-Math.PI/2:CH.h;CH.has=true;CH.x=P.x;CH.z=P.y;CH.t=1} // a new floor is entered looking up the room, as from above
   if(S.mode==='play'&&!S.paused&&!P.down){const d=wrapPi(h-CH.h),ad=Math.abs(d);
-    if(ad>CHASE.dead){const g=clamp01((Math.PI-ad)/CHASE.back),v=Math.min(rate,(ad-CHASE.dead)*CHASE.gain)*g*(calm?.6:1);CH.h=wrapPi(CH.h+Math.sign(d)*Math.min(ad,v*dt))}}
+    if(ad>CHASE.dead){const g=clamp01((Math.PI-ad)/CHASE.back),v=Math.min(rate,(ad-CHASE.dead)*CHASE.gain*spd)*g*(calm?.6:1);CH.h=wrapPi(CH.h+Math.sign(d)*Math.min(ad,v*dt))}}
   const fx=Math.cos(CH.h),fz=Math.sin(CH.h),B=MB.boss,tenth=!!(B&&B.hp>0&&B.brkMax>0)||(S.level+1)%10===0&&S.mode==='play';
   // where it looks: the hero, a little ahead (a blink or a new floor snaps, a run is followed closely)
   {const tx=P.x+fx*CHASE.ahead,tz=P.y+fz*CHASE.ahead,jump=Math.abs(tx-CH.x)>260||Math.abs(tz-CH.z)>260,k=jump?1:1-Math.exp(-dt*9);CH.x+=(tx-CH.x)*k;CH.z+=(tz-CH.z)*k}
@@ -2752,7 +2791,7 @@ function chaseStep(dt,sight){
     const g2=g*CH.t;let h2=d*Math.sin(tilt)*(.72+.28*CH.t);if(h2>g2*CHASE.steep)h2=Math.max(g2*CHASE.steep,Math.sqrt(Math.max(0,CHASE.close*CHASE.close-g2*g2))); // (hard against the wall it comes nearer rather than straight overhead, but never nearer than `close`)
     d=Math.hypot(g2,h2);tilt=Math.atan2(h2,g2)}
   CH.d=d;CH.tilt=tilt;CH.az=Math.atan2(-fx,-fz);
-  MB.viewYaw=CH.w>.5?CH.az:0;
+  MB.viewYaw=CH.w>.5?CH.az:0;MB.viewBehind=CH.w>.5;
 }
 // the view of this frame: the tilted one (ax, az, ad), the one from behind, or on the way between them (the shorter way round)
 function chaseMix(ax,az,ad,out){
@@ -2760,11 +2799,12 @@ function chaseMix(ax,az,ad,out){
 const chOut={x:0,z:0,d:0,az:0,tilt:TILT};
 // scenery between a camera behind the hero and the hero is cut away: everything past the room's edge on the camera's side, above ankle height (CLIPS on every scenery material)
 function cutStep(){
-  const P=MB.P;if(!(CH.w>.5)||!P){CLIPA.constant=1e7;return}
+  const P=MB.P;if(!(CH.w>.5)||!P){CLIPA.constant=1e7;GLASSA.constant=-1e7;return}
   const cx=CHV.cx,cz=CHV.cz;let s=1e6;
   if(cx>1e-4)s=Math.min(s,(W-WALL-P.x)/cx);else if(cx<-1e-4)s=Math.min(s,(WALL-P.x)/cx);
   if(cz>1e-4)s=Math.min(s,(H-WALL-P.y)/cz);else if(cz<-1e-4)s=Math.min(s,(WALL-P.y)/cz);
   s=Math.max(0,s)-CHASE.cut;CLIPA.normal.set(-cx,0,-cz);CLIPA.constant=P.x*cx+P.y*cz+s;
+  GLASSA.normal.set(cx,0,cz);GLASSA.constant=-CLIPA.constant;
 }
 function placeCam(tx,tz,d,az,tilt){const c=Math.cos(tilt)*d;camera.position.set(tx+Math.sin(az)*c,d*Math.sin(tilt),tz+Math.cos(az)*c);camera.lookAt(tx,0,tz);camera.updateMatrixWorld()}
 function camKick(ang,k){
@@ -3161,7 +3201,7 @@ function draw(dt){
     else{
     const c=finCamera(camTarget.x+(FX.bx-camTarget.x)*m,camTarget.z+(FX.bz-camTarget.z)*m,fitD*zoom*(1-.07*e),camOut); // the last rite takes the camera for its length
     placeCam(c.x,c.z,c.d,c.az,c.tilt);camD=fitD*zoom}}
-  cutStep();
+  cutStep();glassStep();
   basePos.copy(camera.position);
   scene.fog.near=camD*.95;scene.fog.far=camD+env.fogFar+(CH.w>0?CH.w*900:0); // (from behind the far end of the room lies much further off than the hero)
   ST.uMin.value=viewH?2*camD*Math.tan(camera.fov*Math.PI/360)/viewH*.95*Math.max(1,1/viewPR)*Math.max(1,Math.min(1.8,viewH/900)):0; // ink lines never thinner than about a pixel (a little more on a very tall view)
@@ -3312,5 +3352,5 @@ resize();placeCamera(W/2,H/2,fitD);
 R.draw=draw;R.screenToGame=screenToGame;R.gameToScreen=gameToScreen;R.dispose=dispose;R.info=()=>renderer.info.render;
 // frame(): what is being drawn right now: CSS box, pixel ratio and backing size of #gl, the overlay's backing size and unit, the tier, MSAA
 R.frame=()=>({css:[FR.w,FR.h],pr:FR.pr,gl:[FR.bw,FR.bh],pixels:FR.bw*FR.bh,overlay:[OV.bw,OV.bh],unit:OV.u,tier:Q.tier,msaa:aaMade,shadow:Q.low?0:sun.shadow.mapSize.x,aniso:maxAniso});
-Object.defineProperty(R,'fps',{get(){return Math.round(1000/AUTO.ema)},enumerable:true});Object.defineProperty(R,'autoScale',{get(){return AUTO.k},enumerable:true});Object.defineProperty(R,'auto',{get(){return AUTO.on},set(v){AUTO.on=!!v;if(!v)AUTO.k=1;try{localStorage.setItem('marrowborn.autores',v?'1':'0')}catch(e){}},enumerable:true});Object.defineProperty(R,'perfPrompt',{get(){return AUTO.prompt},set(v){AUTO.prompt=!!v},enumerable:true});R.perfAsk=()=>perfAskForce();Object.defineProperty(R,'needsRestart',{get(){return alive&&wantAA()!==aaMade},enumerable:true});R.settle=()=>{frameWant(seeing);camTarget.x=want.x;camTarget.z=want.z;zoom=want.zoom};R.testHold=false;R.cam=()=>({mode:CH.on?'behind':'above',cut:CLIPA.constant<1e6?[CLIPA.normal.x,CLIPA.normal.z,CLIPA.constant]:null,chase:{w:CH.w,h:CH.h,az:CH.az,d:CH.d,tilt:CH.tilt,t:CH.t,x:CH.x,z:CH.z},pos:[camera.position.x,camera.position.y,camera.position.z],zoom,want:want.zoom,x:camTarget.x,z:camTarget.z,pull:CAM.pull,lx:CAM.lx,lz:CAM.lz,k:camK(),n:CAM.n,pets:CAM.pets,kick:[CAM.kx,CAM.kz],kickV:[CAM.kvx,CAM.kvz],punch:CAM.punch,hold:HS.t,xray:XR.k,rite:FINV.k});R.testObstacles=null;R.testAllies=null;R.testEchoes=null;R.testRemotes=null;R.testTrial=null;R.testApex=null;R.testFields=null;R.testArcs=null;R.testBand=null;R.testVs=null;R.memberColor=memberColor;R.teamColor=t=>cssOf(teamHex(t));R.vsColor=(idx,team)=>cssOf(vsHex(idx,team));R.spectate=spectate;R.scene=scene;R.camera=camera;R.ok=true;
+Object.defineProperty(R,'fps',{get(){return Math.round(1000/AUTO.ema)},enumerable:true});Object.defineProperty(R,'autoScale',{get(){return AUTO.k},enumerable:true});Object.defineProperty(R,'auto',{get(){return AUTO.on},set(v){AUTO.on=!!v;if(!v)AUTO.k=1;try{localStorage.setItem('marrowborn.autores',v?'1':'0')}catch(e){}},enumerable:true});Object.defineProperty(R,'perfPrompt',{get(){return AUTO.prompt},set(v){AUTO.prompt=!!v},enumerable:true});R.perfAsk=()=>perfAskForce();Object.defineProperty(R,'needsRestart',{get(){return alive&&wantAA()!==aaMade},enumerable:true});R.settle=()=>{frameWant(seeing);camTarget.x=want.x;camTarget.z=want.z;zoom=want.zoom};R.testHold=false;R.cam=()=>({mode:CH.on?'behind':'above',cut:CLIPA.constant<1e6?[CLIPA.normal.x,CLIPA.normal.z,CLIPA.constant]:null,chase:{w:CH.w,h:CH.h,az:CH.az,d:CH.d,tilt:CH.tilt,t:CH.t,x:CH.x,z:CH.z},pos:[camera.position.x,camera.position.y,camera.position.z],zoom,want:want.zoom,x:camTarget.x,z:camTarget.z,pull:CAM.pull,lx:CAM.lx,lz:CAM.lz,k:camK(),n:CAM.n,pets:CAM.pets,kick:[CAM.kx,CAM.kz],kickV:[CAM.kvx,CAM.kvz],punch:CAM.punch,hold:HS.t,xray:XR.k,rite:FINV.k,glass:env&&env.glass?{on:!!env.glassOn,twins:env.glass.length,shown:env.glass.filter(c=>c.visible).length,planes:!!env.cutOn,mats:env.cutMats.length,clipped:env.cutMats.filter(q=>q.clippingPlanes&&q.clippingPlanes.length).length,k:GLASSK.k,band:GLASSK.band,speed:CHASE.speed}:null});R.testObstacles=null;R.testAllies=null;R.testEchoes=null;R.testRemotes=null;R.testTrial=null;R.testApex=null;R.testFields=null;R.testArcs=null;R.testBand=null;R.testVs=null;R.memberColor=memberColor;R.teamColor=t=>cssOf(teamHex(t));R.vsColor=(idx,team)=>cssOf(vsHex(idx,team));R.spectate=spectate;R.scene=scene;R.camera=camera;R.ok=true;
 })();

@@ -86,11 +86,16 @@ function applyLayout(){
   // (the button grid is 216 px wide at size 1, 192 px on screens up to 420 px wide: see .touch .acts in index.html)
   // (round 17) the ring of the stick follows the size setting first (--mb-pad): above 100% it takes its size and the buttons take what the row has left, never under nine tenths of their plain size;
   // only when even that does not fit does the ring give way. (Before, both were held to one factor, and on a 360 px screen a larger setting changed nothing at all.)
-  var kr=Math.max(1,k);
-  if(!phoneLand){var vw=root.clientWidth||innerWidth||1000,room=vw-32,narrow=vw<=420,base=narrow?192:216,gap=narrow?12:16;
+  // (round 19) where a ring above 100% would leave the buttons under their plain size (a 360 px phone at 140%: the ring stopped at 143 px), the six skills, Dash and Strike stand in two columns of four
+  // instead of three of three (html.mb-tall; 132 px wide at size 1 instead of 192): the ring gets what was asked, and the buttons stay at their plain size or above it.
+  var kr=Math.max(1,k),tall=false;
+  if(!phoneLand){var vw=root.clientWidth||innerWidth||1000,room=vw-32,narrow=vw<=420,base=narrow?192:216,gap=narrow?12:16,k0=k;
     if(base*k+120*kr+gap>room){
-      if(k>1){k=Math.floor(clamp((room-gap-120*kr)/base,.9,k)*100)/100;if(base*k+120*kr+gap>room)kr=Math.floor(Math.max(1,(room-gap-base*k)/120)*100)/100}
+      if(k>1)k=Math.floor(clamp((room-gap-120*kr)/base,.9,k)*100)/100;
+      if(narrow&&kr>1&&(k<1||base*k+120*kr+gap>room)){var kt=Math.floor(clamp((room-gap-120*kr)/132,.9,k0)*100)/100;if(kt>k||132*kt+120*kr+gap<=room){tall=true;base=132;k=kt}}
+      if(k0>1&&base*k+120*kr+gap>room)kr=Math.floor(Math.max(1,(room-gap-base*k)/120)*100)/100;
       while(k>.8&&base*k+120*kr+gap>room)k-=.05}}
+  root.classList.toggle('mb-tall',tall);
   root.style.setProperty('--mb-pad',(Math.round(kr*100)/100).toFixed(2));
   root.style.setProperty('--mb-btn',(Math.round(Math.max(.8,k)*100)/100).toFixed(2));
   root.classList.toggle('mb-left',!!s.left);
@@ -346,6 +351,7 @@ function openSettings(){
   var canSave=typeof api().getSave==='function',canLoad=typeof api().loadSave==='function';
   return openView('','Settings',function(p){
     var hd=heading('',  'Settings');p.appendChild(hd[1]);
+    var camRows=[]; // (round 19) the two rows that belong to the camera from behind: shown only while it is chosen
     var rows=h('div',{class:'mbx-rows'},
       slider('Music','music',0,100,5,function(v){return v?v+'%':'Off'}),
       slider('Effects','sfx',0,100,5,function(v){return v?v+'%':'Off'},ping),
@@ -355,6 +361,8 @@ function openSettings(){
       has('ui')?slider('Interface','ui',80,150,5,pct):null,
       has('cam')&&MB.renderer&&MB.renderer.ok?choice('Camera','cam',[['above','Above'],['behind','Behind']]):null,
       has('camDist')?choice('Camera distance','camDist',[['near','Near'],['standard','Standard'],['far','Far']]):null,
+      has('camTurn')&&has('cam')&&MB.renderer&&MB.renderer.ok?(camRows[0]=choice('Turn speed','camTurn',[['slow','Slow'],['standard','Standard'],['fast','Fast']])):null,
+      has('camInvert')&&has('cam')&&MB.renderer&&MB.renderer.ok?(camRows[1]=choice('Invert','camInvert',[['none','Nothing'],['x','Left and right'],['y','Forward and back'],['both','Both']])):null,
       has('shake')?toggle('Screen shake','shake','On','Off'):null,
       has('lock')?toggle('Target lock','lock','Blows keep to one target','Always the nearest'):null,
       slider('Button size','btn',80,140,5,pct),
@@ -363,7 +371,7 @@ function openSettings(){
       fsCan()?fullscreenRow():null,
       has('testUnlock')?wide(toggle('Checkpoints','testUnlock','Testing: all unlocked, up to floor 201','Unlock all checkpoints (testing): off')):null);
     p.appendChild(rows);p.appendChild(restart);
-    if(has('cam')&&MB.renderer&&MB.renderer.ok){var camNote=h('p',{class:'mbx-msg',role:'status'});p.appendChild(camNote);syncers.push(function(){camNote.textContent=S.cam==='behind'?'Camera behind: the view follows your hero, and the stick moves by it. Versus is always fought from above.':''})} // (round 18)
+    if(has('cam')&&MB.renderer&&MB.renderer.ok){var camNote=h('p',{class:'mbx-msg',role:'status'});p.appendChild(camNote);syncers.push(function(){camNote.textContent=S.cam==='behind'?'Camera behind: the view follows your hero, and the stick moves by it. Versus is always fought from above.':'';for(var i=0;i<camRows.length;i++)if(camRows[i])camRows[i].hidden=S.cam!=='behind'})} // (round 18)
     var done=button('Done',close,true),btns=h('div',{class:'btns'},done);
     if(canSave)btns.appendChild(button('Export save',function(){exportView(openSettings)}));
     if(canLoad)btns.appendChild(button('Import save',function(){importView(openSettings)}));

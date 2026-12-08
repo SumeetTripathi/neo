@@ -644,12 +644,14 @@ const CL=()=>MP.on&&MP.role==='client'&&!VS;
 // whom a monster fights: you; in multiplayer the nearest hero standing (the host decides)
 const foe=m=>MP.on?mpFoe(m):P;
 /* ---------- settings, events and run counters, shared with extras.js through MB ---------- */
-const SET={music:.6,sfx:.8,haptic:1,btn:1,left:false,gfx:'high',hints:true,testUnlock:false,res:1,ui:1,camDist:'standard',cam:'above',shake:true,lock:(()=>{try{return matchMedia('(pointer:coarse)').matches}catch(e){return false}})()}; // lock (round 15): the soft target lock; on by default where the first pointer is a finger // camDist: how far the camera stands (the view's; near, standard, far); shake: the screen shakes on heavy blows // res: render scale (0.5 to 1); ui: interface scale (0.8 to 1.5); // testUnlock: every checkpoint up to floor 201 counts as reached (for trying late content)
+const SET={music:.6,sfx:.8,haptic:1,btn:1,left:false,gfx:'high',hints:true,testUnlock:false,res:1,ui:1,camDist:'standard',cam:'above',camTurn:'standard',camInvert:'none',shake:true,lock:(()=>{try{return matchMedia('(pointer:coarse)').matches}catch(e){return false}})()}; // lock (round 15): the soft target lock; on by default where the first pointer is a finger // camDist: how far the camera stands (the view's; near, standard, far); shake: the screen shakes on heavy blows // res: render scale (0.5 to 1); ui: interface scale (0.8 to 1.5); // testUnlock: every checkpoint up to floor 201 counts as reached (for trying late content)
 // the valid form of a setting, or undefined when the key or the value makes no sense
 function setClean(k,v){
   if(k==='music'||k==='sfx'||k==='haptic'||k==='btn'){if(typeof v==='string'&&v.trim()!=='')v=+v;if(typeof v!=='number'||!isFinite(v))return;return k==='btn'?Math.max(.8,Math.min(1.4,v)):Math.max(0,Math.min(1,v))}
   if(k==='left'||k==='hints'||k==='testUnlock'||k==='shake'||k==='lock')return typeof v==='boolean'?v:undefined;
   if(k==='camDist')return v==='near'||v==='standard'||v==='far'?v:undefined;
+  if(k==='camTurn')return v==='slow'||v==='standard'||v==='fast'?v:undefined; // (round 19) how fast the view from behind turns after the hero
+  if(k==='camInvert')return v==='none'||v==='x'||v==='y'||v==='both'?v:undefined; // (round 19) the view from behind: left and right (x), forward and back (y) of the stick and keys swapped; nothing by default
   if(k==='cam')return v==='above'||v==='behind'?v:undefined; // (round 18) the camera: the tilted view from above, or from behind the hero (the 3D view's; nothing in the 2D fallback or in versus)
   if(k==='res'||k==='ui'){if(typeof v==='string'&&v.trim()!=='')v=+v;if(typeof v!=='number'||!isFinite(v))return;return k==='res'?Math.max(.5,Math.min(1,v)):Math.max(.8,Math.min(1.5,v))}
   if(k==='gfx')return v==='high'||v==='low'||v==='ultra'?v:undefined;
@@ -1474,7 +1476,7 @@ const mireAt=e=>{for(const o of obstacles)if(o.kind==='mire'&&Math.hypot(o.x-e.x
 function playerStep(dt){
   const c=cls(),spd=(S.L&&S.L.area==='fen'&&!(P.dashT>0)&&mireAt(P)?ARENA.mireK:1)*({ranger:245,tank:195,assassin:255,fighter:225}[c]||215)*(c?frK(1,'mv')*(1+.06*S.b.fleet)*(adv('s')||1)*(1+eqv('mv')/100)*(P.fleetT>0?1.4:1)*(P.haste>0?1+AX.storm.mv*P.haste:1)*(P.pdT>0&&MP.on?(VS?PD.hasteVs:PD.hasteK):1)*(VS&&VP.spurT>0?VSK.spur:1):1);
   let mx=(keys.right?1:0)-(keys.left?1:0)+joy.x,my=(keys.down?1:0)-(keys.up?1:0)+joy.y;
-  {const yw=VS?0:+MB.viewYaw||0;if(yw&&(mx||my)){const c=Math.cos(yw),s=Math.sin(yw),x=mx*c+my*s,y=my*c-mx*s;mx=x;my=y}} // (round 18) the camera that follows from behind: the stick and the keys are read in its frame ("up" is away from it)
+  {const yw=VS?0:+MB.viewYaw||0,on=!VS&&!!MB.viewBehind;if(on&&(mx||my)){const iv=SET.camInvert;if(iv==='x'||iv==='both')mx=-mx;if(iv==='y'||iv==='both')my=-my}if(yw&&(mx||my)){const c=Math.cos(yw),s=Math.sin(yw),x=mx*c+my*s,y=my*c-mx*s;mx=x;my=y}} // (round 18) the camera that follows from behind: the stick and the keys are read in its frame ("up" is away from it)
   if(VS){if(!VP.hold&&P.atk>0&&c&&!melee(c)){mx*=VSK.shootSlow;my*=VSK.shootSlow}if(VP.hold){mx=my=0;want.dash=false}else if(P.vSlow>0){const l0=Math.hypot(mx,my),k=l0>1?.5/l0:.5;mx*=k;my*=k}}
   const l=Math.hypot(mx,my);if(l>1){mx/=l;my/=l}
   {const ix=P.ix||0,iy=P.iy||0,k=1-Math.exp(-dt/(Math.hypot(mx,my)>Math.hypot(ix,iy)?.05:.035));P.ix=ix+(mx-ix)*k;P.iy=iy+(my-iy)*k;if(Math.abs(P.ix)<.012)P.ix=0;if(Math.abs(P.iy)<.012)P.iy=0;mx=P.ix;my=P.iy}
@@ -2428,7 +2430,7 @@ const altFree=()=>S.mode!=='play'&&S.mode!=='clear'||ST.dmgDealt===(S.dd0||0)&&!
 // MB.alterations(si) -> the three of a class skill: [{id, name, text, sets, floor, open, active}] ; MB.setAlteration(si, j) (j 0: as taught, 1-3) -> true when it was set
 function altList(si){const c=S.cls;if(!c||!(si>=0&&si<10))return[];return[0,1,2].map(j=>{const A=ALT[SKALT[c][si][j]];return{id:A.id,name:A.name,text:A.text,sets:A.sets||null,floor:altAt(si,j),open:altOpen(si,j)&&altDuel(A),duel:altDuel(A),active:S.md[si]===j+1&&altOpen(si,j)&&altDuel(A)}})}
 function altSet(si,j){if(!S.cls||!(si>=0&&si<10)||!(j>=0&&j<=3)||j&&!altOpen(si,j-1)||!altFree()||si>=known())return false;
-  if(VS){if(VS.phase!=='pick'||j&&!altDuel(ALT[SKALT[S.cls][si][j-1]]))return false;S.md[si]=j;VP.pick.md=S.md.slice();pref('vs.pick',JSON.stringify(VP.pick));if(P)syncSkills();emit('alteration',{skill:si,id:SKILLS[S.cls][si][0],alt:j?ALT[SKALT[S.cls][si][j-1]].id:''});return true}
+  if(VS){if(VS.phase!=='pick'||j&&!altDuel(ALT[SKALT[S.cls][si][j-1]]))return false;S.md[si]=j;VP.pick.md=S.md.slice();pref('vs.pick',JSON.stringify(VP.pick));if(VP.mine)vsSay();if(P)syncSkills();emit('alteration',{skill:si,id:SKILLS[S.cls][si][0],alt:j?ALT[SKALT[S.cls][si][j-1]].id:''});return true}
   S.md[si]=j;if(P)syncSkills();emit('alteration',{skill:si,id:SKILLS[S.cls][si][0],alt:j?ALT[SKALT[S.cls][si][j-1]].id:''});if(S.mode==='play'||S.mode==='clear')save(S.level);return true}
 function altScreen(si,back){
   const c=S.cls,d=skBase(c,si),L=altList(si),free=altFree(),cur=S.md[si],again=()=>altScreen(si,back);
@@ -3698,11 +3700,22 @@ function bellKey(kind,d){
   if(kind==='day')return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
   const t=new Date(d.getFullYear(),d.getMonth(),d.getDate());t.setDate(t.getDate()+3-(t.getDay()+6)%7);const y=t.getFullYear(),w1=new Date(y,0,4);return y+'-W'+p2(1+Math.round(((t-w1)/864e5-3+(w1.getDay()+6)%7)/7)); // the ISO week of the local date
 }
+/* (round 19) pairings the bell does not ring. A twist is the same for every class, and some monsters under some twists were near-impossible for one of them (the bots of round 19: every twist against every kind
+   of monster and every modifier, all classes; bell/planA, bell/modsA in the notes). BELLNO.kind[twist]: kinds that twist never meets; BELLNO.mod[twist]: modifiers it never meets; BELLNO.pair: [twist or '*', kind or '*', modifier].
+   A bad draw is not thrown again: the monster steps on to the next kind of the pool (and the modifier to the next of its list) until the pairing is allowed, so a day that was fair stays exactly as it was. */
+const BELLNO={kind:{dry:['beamer'],glass:['beamer'],swift:['beamer']},mod:{},pair:[]};
+const bellBad=(tw,k,mod)=>{const m=xmods(mod,k)[0]||'';return(BELLNO.kind[tw]||[]).includes(k)?1:(m&&(BELLNO.mod[tw]||[]).includes(m))||BELLNO.pair.some(q=>(q[0]==='*'||q[0]===tw)&&(q[1]==='*'||q[1]===k)&&q[2]===m)?2:0};
+const bellName=f=>(f.n>=14&&xmods(f.mod,f.kind)[0]?cap1(xmods(f.mod,f.kind)[0])+' ':'')+PRE[f.n%10]+' '+SPEC[f.kind].name.replace('The ','');
 function bellPlan(kind,key){
   key=key||bellKey(kind);const r=xrng(xhash('bell|'+kind+'|'+key)),dec=1+Math.floor(r()*9),N0=dec*10+1,of=kind==='week'?3:1,floors=[];
   for(let i=0;i<of;i++){const n=dec*10+1+Math.floor(r()*8),k=POOL[Math.floor(r()*POOL.length)],mod=MODS[Math.floor(r()*MODS.length)],waves=kind==='week'&&i===2?2:r()<.5?1:0,room=Math.floor(r()*ROOMS.length),elK=Math.floor(r()*ELITE.kinds.length),land=r()<.5;
-    floors.push({n,kind:k,mod,waves,room,elK,land,name:(n>=14&&xmods(mod,k)[0]?cap1(xmods(mod,k)[0])+' ':'')+PRE[n%10]+' '+SPEC[k].name.replace('The ','')})}
-  return{kind,key,N0,of,tw:XTW.ids[Math.floor(r()*XTW.ids.length)],floors,seed:xhash('bellfight|'+kind+'|'+key)};
+    floors.push({n,kind:k,mod,waves,room,elK,land,name:''})}
+  const pl={kind,key,N0,of,tw:XTW.ids[Math.floor(r()*XTW.ids.length)],floors,seed:xhash('bellfight|'+kind+'|'+key)};
+  // dev: __mb.bellForce = {tw, kind, mod, n, waves} puts a chosen pairing on the bell (the bots' scan of every twist against every monster); it is not corrected
+  const fo=window.__mb&&window.__mb.bellForce;if(fo){if(fo.tw)pl.tw=fo.tw;for(const f of pl.floors){if(fo.kind)f.kind=fo.kind;if(fo.mod!==undefined)f.mod=fo.mod;if(fo.n)f.n=fo.n;if(fo.waves!==undefined)f.waves=fo.waves}pl.N0=Math.floor(pl.floors[0].n/10)*10+1}
+  else if(!(window.__mb&&window.__mb.bellRaw))for(const f of pl.floors){let g=0,b;while((b=bellBad(pl.tw,f.kind,f.n>=14?f.mod:null))&&g++<80){if(b===1)f.kind=POOL[(POOL.indexOf(f.kind)+1)%POOL.length];else f.mod=MODS[(MODS.indexOf(f.mod)+1)%MODS.length]}if(g)f.fixed=true}
+  for(const f of pl.floors)f.name=bellName(f);
+  return pl;
 }
 function bellDef(n){
   const X=XF,f=X.plan.floors[X.i],bi=bandOf(n+1),B=bandAt(bi),base=SPEC[f.kind],mods=n>=14?xmods(f.mod,f.kind):[];let hp=GENHP[f.kind]*genMul(n)*[1,.8,.68][f.waves];for(const k of mods)hp*=MODHP[k]||1;
@@ -4803,7 +4816,7 @@ function vsBegin(cfg){
   for(const m of MP.members){const s=cm.find(x=>x&&''+x.id===m.id)||{};m.team=teams?(s.team===0||s.team===1?s.team:m.idx%2):m.idx}
   const me=MP.members.find(m=>m.id===MP.myId),n=floor-1;
   VS=MP.vs={format:teams?'teams':'ffa',floor,wins,time,round:0,phase:'pick',t:VSK.pick,ring:null,
-    score:MP.members.map(m=>({id:m.id,name:m.name,team:m.team,idx:m.idx,rounds:0,kills:0,dmg:0,down:false,left:false,cls:null,adv:null,apex:null})),
+    score:MP.members.map(m=>({id:m.id,name:m.name,team:m.team,idx:m.idx,rounds:0,kills:0,dmg:0,down:false,left:false,cls:null,adv:null,apex:null,al:[],get alts(){return this.cls?vsAlts(this):[]}})),
     myTeam:me.team,myIdx:me.idx,winner:null,teams:[],colors:MP.members.map(m=>teams?MP.teamColors[m.team]:MP.colors[m.idx%MP.colors.length]),teamColors:MP.teamColors,rules:VRULES};
   VP={n,k:PHP(n)/GREF(n),pick:null,ready:new Set(),mine:false,hold:true,frozen:true,scr:'',q:[],ev:[],dm:new Map(),tVh:0,tVs:0,tFl:0,sid:1,invRun:0,invBlk:0,ringK:0,last:-1,lastT:-9,lastTeam:-1,shAt:-9,t0:performance.now(),late:false,forced:false,final:false,fl:0,hudT:0,hurtT:0};
   for(const r of MP.remotes){const m=MP.members.find(x=>x.id===r.id);r.team=m.team;r.foe=m.team!==me.team;r._ev=[];r.hx=r.foe?vsProxy(r):null}
@@ -4817,7 +4830,7 @@ function vsBegin(cfg){
   vsPick();emit('vs',{phase:'pick',round:0});
 }
 function vsEnd(){
-  const el=$('ovExtra');if(el){el.textContent='';el.hidden=true}
+  const el=$('ovExtra');if(el){el.textContent='';el.hidden=true}vsStrip(false);
   for(const r of MP.remotes){r.hx=null;r._ev=null}
   VS=null;VP=null;MP.vs=null;MP.mode='coop';mons=[];GEO=0;emit('vs',{phase:'end',round:0});
 }
@@ -4831,6 +4844,7 @@ function ovExtra(x){
     for(const[t,num]of x.table.head){const c=document.createElement('th');c.textContent=t;if(num)c.className='num';hr.appendChild(c)}th.appendChild(hr);tb.appendChild(th);
     for(const r of x.table.rows){const tr=document.createElement('tr');if(r.cls)tr.className=r.cls;if(r.c)tr.style.setProperty('--c',r.c);r.cells.forEach((v,i)=>{const c=document.createElement('td');c.textContent=v;c.className=!i?'nm':x.table.head[i]&&x.table.head[i][1]?'num':'';tr.appendChild(c)});body.appendChild(tr)}
     tb.appendChild(body);wrap.appendChild(tb);el.appendChild(wrap)}
+  if(x.notes&&x.notes.lines.length){const w=document.createElement('div'),h=document.createElement('div');w.className='vsNotes';w.style.cssText='text-align:left;font-size:.85rem;margin:.5em auto;max-width:46em';h.textContent=x.notes.title;h.style.fontWeight='700';w.appendChild(h);for(const l of x.notes.lines){const d=document.createElement('div');d.textContent=l.text;d.style.cssText='border-left:3px solid '+l.c+';padding-left:.5em;margin:.2em 0';w.appendChild(d)}el.appendChild(w)}
 }
 function vsTable(kind){
   const teams=VS.format==='teams',rows=VS.score.slice().sort((a,b)=>kind==='pick'?a.team-b.team||a.idx-b.idx:b.rounds-a.rounds||a.team-b.team||b.kills-a.kills||b.dmg-a.dmg);
@@ -4868,14 +4882,27 @@ function vsPickAlt(){vsHero();if(!vsAltN())return vsPicked(false,true);vsAltScre
 function vsAltScreen(){
   if(!VS||VS.phase!=='pick')return;VP.scr='alt';S.mode='reward';syncSkills();
   show({wide:true,cls:'vsPanel vsPick vsAlt',kick:vsHead()+' · '+vsFighter(VS.score[VS.myIdx]),title:'Alter your skills',body:'Each skill you carry may take one alteration. Each is a trade, none is owed, and your opponent has the same choice. Pick a skill to see its three, or go in as taught.',
-    cards:S.load.filter(si=>si>=0&&si<10&&si<known()).map(si=>{const sk=skInfo(si),A=altOf(si),n=altList(si).filter(a=>a.open).length;return{title:(A?A.name+' ':'')+sk.name,sub:A?'Altered':n?n+(n>1?' alterations':' alteration'):'As taught',col:A?'#7fd66b':n?'':'#958ea3',body:sk.text,cls:'vsCard',data:{sk:si},fn:()=>altScreen(si,vsAltScreen)}}),
+    cards:S.load.filter(si=>si>=0&&si<10&&si<known()).map(si=>{const sk=skInfo(si),A=altOf(si),n=altList(si).filter(a=>a.open).length;return{title:(A?A.name+' ':'')+sk.name,sub:A?'Altered':n?n+(n>1?' alterations':' alteration'):'As taught',col:A?'#7fd66b':n?'':'#958ea3',body:sk.text,cls:'vsCard',data:{sk:si},fn:()=>altScreen(si,vsAltScreen)}}),extra:{notes:vsNotes()},
     btns:[['Ready',()=>vsPicked(false,true)],...(learned().length>NSK?[['Choose my six',()=>loadout(vsAltScreen)]]:[]),['Back',vsPick]]});
 }
 function vsPicked(quiet,built){
   if(!built)vsHero();VP.mine=true;VP.ready.add(MP.myId);pref('vs.pick',JSON.stringify(VP.pick));
-  nsend({t:'vr',ok:1,cls:S.cls,adv:S.adv,ap:S.apex||0});mpSendMe(performance.now(),true);
+  vsSay();mpSendMe(performance.now(),true);
   if(!quiet){vsWait();vsHostGate()}
 }
+/* (round 19) what each fighter changed is no secret: the alterations on the skills carried travel with "ready" ({al:[[skill,alteration 1..3]...]}), are listed for every player on the waiting screen (with what each does),
+   named again in a strip over the countdown of every round (so the last to choose sees them too), and stand in MB.vs.score[i].alts. A change made after "Ready" is said again. */
+const vsAlNow=()=>S.load.filter(si=>si>=0&&si<10&&si<known()&&altOf(si)).map(si=>[si,S.md[si]]);
+const vsAlIn=(cls,v)=>{const o=[];if(cls&&Array.isArray(v))for(const e of v.slice(0,10)){if(!Array.isArray(e))continue;const si=e[0],j=e[1];if(!Number.isInteger(si)||si<0||si>9||!Number.isInteger(j)||j<1||j>3||o.some(x=>x[0]===si))continue;const A=ALT[SKALT[cls][si][j-1]];if(A&&altDuel(A))o.push([si,j])}return o};
+const vsAlts=s=>(s.al||[]).map(([si,j])=>{const A=ALT[SKALT[s.cls][si][j-1]],k=SKILLS[s.cls][si];return{skill:si,id:A.id,name:A.name,of:k[1],text:A.text}});
+const vsAltLine=(s,full)=>{const a=s.cls?vsAlts(s):[];return s.name+' ('+(vsFighter(s)||'—')+'): '+(a.length?a.map(x=>x.name+' '+x.of+(full?' ('+x.text+')':'')).join(full?'; ':', '):'every skill as taught')};
+function vsSay(){const me=VS.score[VS.myIdx];me.cls=S.cls;me.adv=S.adv;me.apex=S.apex;me.al=vsAlNow();nsend({t:'vr',ok:1,cls:S.cls,adv:S.adv,ap:S.apex||0,al:me.al})}
+function vsStrip(on){let el=$('vsAlt');if(!on||!VS){if(el)el.hidden=true;return}
+  if(!el){el=document.createElement('div');el.id='vsAlt';el.setAttribute('role','status');el.style.cssText='position:fixed;left:50%;top:max(4.2rem,12vh);transform:translateX(-50%);z-index:30;max-width:min(94vw,44em);padding:.45em .8em;border-radius:.5em;background:rgba(10,8,14,.82);color:#e9e4f2;font-size:.82rem;line-height:1.35;pointer-events:none;text-align:left';document.body.appendChild(el)}
+  el.textContent='';const h=document.createElement('div');h.textContent='Alterations in this match';h.style.cssText='font-weight:700;letter-spacing:.04em;margin-bottom:.15em';el.appendChild(h);
+  for(const s of VS.score){if(s.left||!s.cls)continue;const d=document.createElement('div');d.textContent=vsAltLine(s,false);d.style.borderLeft='3px solid '+VS.colors[s.idx];d.style.paddingLeft='.5em';if(s.idx===VS.myIdx)d.style.opacity='.75';el.appendChild(d)}
+  el.hidden=false}
+const vsNotes=()=>({title:'Alterations chosen',lines:VS.score.filter(s=>!s.left&&s.cls&&VP.ready.has(s.id)).map(s=>({c:VS.colors[s.idx],text:vsAltLine(s,true)}))});
 // no choice made in time: the fighter of your last match, or a Fighter
 const vsLast=()=>{let p=null;try{p=JSON.parse(localStorage.getItem('marrowborn.vs.pick')||'null')}catch(e){}return p&&typeof p==='object'&&typeof p.cls==='string'&&own(CLASSES,p.cls)?p:null};
 function vsAuto(quiet){
@@ -4888,7 +4915,7 @@ function vsWait(){
   if(!VS||VS.phase!=='pick'||!VP.mine||MP.menu)return;VP.scr='wait';
   const wait=VS.score.filter(s=>!s.left&&!VP.ready.has(s.id)),n=wait.length,host=MP.role==='host',late=performance.now()-VP.t0>(VSK.pick+8)*1000;VP.late=late;
   const btns=[['Change my fighter',vsUnready]];if(form())btns.push([cap1(tw().pl),()=>petsScreen(vsWait)]);const nAlt=[0,1,2,3,4,5,6,7,8,9].filter(si=>si<known()&&altList(si).some(a=>a.open)).length;if(learned().length>NSK||nAlt)btns.push([nAlt?'Skills and alterations':'Skills',()=>{VP.scr='sub';loadout(vsWait)}]);if(host&&late&&n)btns.push(['Start now',vsHostStart]);
-  show({wide:true,cls:'vsPanel vsPick',kick:vsHead(),title:n?'Waiting for '+n+(n>1?' players':' player'):'Starting',body:'You fight as '+an(vsFighter(VS.score[VS.myIdx]))+'. The first round starts when everyone has chosen; whoever has not chosen in time gets the fighter of their last match.',extra:{table:vsTable('pick')},btns,nodef:true});
+  show({wide:true,cls:'vsPanel vsPick',kick:vsHead(),title:n?'Waiting for '+n+(n>1?' players':' player'):'Starting',body:'You fight as '+an(vsFighter(VS.score[VS.myIdx]))+'. The first round starts when everyone has chosen; whoever has not chosen in time gets the fighter of their last match.',extra:{table:vsTable('pick'),notes:vsNotes()},btns,nodef:true});
 }
 function vsRoundOver(){
   MP.menu=false;const w=VS.winner,won=w===VS.myTeam;
@@ -4949,11 +4976,11 @@ function vsRoundStart(n){
   for(const r of MP.remotes){r.pshots.length=0;r.echoes.length=0;r._ev.length=0;r.dead=false;r._bmH=null}
   ST.levelTime=0;SND.levelStart();$('ov').hidden=true;lastScreen=null;hud();$('lvl').textContent='Versus · round '+n+(S.rank?' · Rank '+S.rank:'');$('bossName').textContent='—';
   MP.hadAl=false;MP.pKey='';MP.rq.length=0;MP.hudKey='';mpSendMe(performance.now(),true);
-  emit('levelstart',{level:lv,L:S.L});emit('vs',{phase:'countdown',round:n});
+  vsStrip(true);emit('levelstart',{level:lv,L:S.L});emit('vs',{phase:'countdown',round:n});
 }
 // a phase has begun (the host decided; a client was told)
 function vsPhase(){
-  const ph=VS.phase;MP.hudKey='';
+  const ph=VS.phase;MP.hudKey='';if(ph!=='countdown')vsStrip(false);
   if(ph==='fight'){floats.push({x:W/2,y:H/2-70,txt:'Fight',life:1.2,c:'#ff5b6e'});sfx(196,.5,'sawtooth',.2,392);haptic(40)}
   else if(ph==='sudden'){VP.ringK=1;floats.push({x:W/2,y:H/2-70,txt:'Sudden death',life:2,c:'#ff5b6e'});SND.roar();haptic([40,30,90])}
   else if(ph==='over'){vsTeams();vsRoundOver();if(VS.winner===VS.myTeam)chime();else SND.dead()}
@@ -5004,7 +5031,7 @@ function vsOnHost(msg,from){
 }
 function vsOnReady(msg,from){
   if(!VS)return;const s=VS.score.find(x=>x.id===''+from);if(!s||s.left)return;
-  if(msg.ok){VP.ready.add(s.id);s.cls=own(CLASSES,msg.cls)?msg.cls:null;s.adv=s.cls&&CLASSES[s.cls].adv.some(a=>a[0]===msg.adv)?msg.adv:null;s.apex=s.cls&&apexOk(msg.ap)?msg.ap:null}else VP.ready.delete(s.id);
+  if(msg.ok){VP.ready.add(s.id);s.cls=own(CLASSES,msg.cls)?msg.cls:null;s.adv=s.cls&&CLASSES[s.cls].adv.some(a=>a[0]===msg.adv)?msg.adv:null;s.apex=s.cls&&apexOk(msg.ap)?msg.ap:null;s.al=vsAlIn(s.cls,msg.al)}else VP.ready.delete(s.id);
   MP.hudKey='';if(VS.phase==='pick'){if(VP.scr==='wait'&&!MP.menu)vsWait();vsHostGate()}
 }
 function vsOnDown(msg,from){
