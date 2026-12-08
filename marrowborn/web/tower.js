@@ -643,7 +643,7 @@ function dareTick(d,now){
   var o=d.obj,hasO=!st&&!!o&&num(o.maxHp)>0;
   if(H.obj.el.hidden!==!hasO)H.obj.el.hidden=!hasO;
   if(hasO){setTxt('ol2',H.obj.lab,o.name?String(o.name).replace(/^the\s+/i,''):'Ember');var f=Math.max(0,num(o.hp))/num(o.maxHp);setTxt('ov',H.obj.val,Math.ceil(f*100)+'%');setW('ow',H.obj.fill,f);if(f<.34)urgent=true;if(last.ol!==(f<.34)){last.ol=f<.34;H.obj.el.classList.toggle('low',f<.34)}}
-  var cap=!st&&d.kind==='unscathed'?'No harm so far':!st&&d.kind==='holdout'?'Stay above half health':'';
+  var cap=!st&&d.kind==='unscathed'?'No harm so far':!st&&d.kind==='holdout'?(num(d.goal)>0?'Wounds '+Math.round(num(d.value))+' of '+Math.round(num(d.goal))+' allowed':'Stay above half health'):''; /* (round 19) the Rush counts wounds */
   if(H.cap.hidden!==!cap)H.cap.hidden=!cap;if(cap)setTxt('cap',H.cap,cap);
   setCls('trialHud dare k-'+kind+(st?' s-'+st+' done':now<stateT?' s-start':'')+(urgent?' urgent':'')+(late?' late':''));
   if(hud.hidden){hud.hidden=false;measure()}
