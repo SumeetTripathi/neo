@@ -44,15 +44,16 @@ Tutorial (a short lesson, skippable step by step) and The bells.
   takes more damage. Below 8% health it can be ended with a short last rite, which co-op partners can join (4.1).
 - **Setups and payoffs (3.8).** Skills leave monsters aloft, brittle or branded; a matching skill pays the tag off
   for more damage. In co-op a payoff on a partner's setup is worth more (4.1).
-- **Dares and marks (3.8, 4.4).** From floor 13 about one floor in six is a dare floor: a short floor of its own
-  kind in place of an ordinary fight (a marked quarry on a clock, a monster to beat untouched, a swarm to outlast,
-  an ember to keep alight). Missing the dare never loses the floor. Every floor from the ninth is marked S to D
+- **Dares and marks (3.8, 4.4, 4.5).** From floor 13 about one floor in six is a dare floor: a short floor of its
+  own kind in place of an ordinary fight (a marked quarry on a clock, a monster to beat untouched, a swarm to come
+  through with no more than two wounds, an ember to keep alight). Missing the dare never loses the floor. Every floor from the ninth is marked S to D
   for time, damage taken and chain; a better mark makes the drop luckier.
 - **Dynamic camera (3.8)** with a camera-distance setting, **versus refit (3.9)**, phone layout fixes (3.9).
 - **The frame (4.0, 4.4).** Three stat points per floor in five stats (Sinew, Nerve, Marrow, Breath, Omen); they
   can be placed by hand, taken back at any time, or left even automatically. Every point is strength you keep; the
   Spire grows at the pace of an even frame, so an even frame keeps level; a focused one clears floors up to about
   a fifth faster, or stands about a fifth sturdier, and falls a little behind in the stats it leaves alone.
+  A hero whose frame was shaped before 4.4 keeps the strength it had then (4.5).
 - **Alterations (4.0).** Every class skill has three alterations that open as you climb; one is active per skill.
 - **Faces of a tyrant (4.0).** Tenth-floor monsters shift at two thirds and one third of their health: a short
   warded beat, then a new attack and a hazard of the floor.
@@ -95,6 +96,21 @@ Tutorial (a short lesson, skippable step by step) and The bells.
     since 4.1). The lamp keeps 10 lives (13 for two keepers, 16 for three).
   - *Camera:* a new setting, Above (as before) or Behind (3D only): the view follows the hero from behind, and
     the stick and keys move by it. Versus is always fought from above.
+- **4.5.**
+  - *Old saves:* a hero with a lopsided frame from before 4.4 keeps the damage, health and other strength it had
+    ("What you built, you keep" on the frame screen). Heroes built from now on follow the 4.4 rule.
+  - *Dares* are tuned to be met a little more often than not on every stretch of the Spire. The Rush now asks you
+    to take no more than two wounds; the Ember has three lives.
+  - *The Vigil:* a wound on a keeper costs the lamp a little less (six wounds put it out, not five), the
+    besiegers below floor 49 are frailer, embers fall a little slower, and each further keeper adds five lives (was three).
+  - *Bells:* a day's twist is never paired with a monster or modifier that makes it near-impossible for a class.
+  - *Versus:* the screen before a match shows the alterations your opponent has chosen.
+  - *Co-op:* a host leaving or a connection dropping while someone is on the Proving Floor ends or continues the
+    game cleanly for everyone.
+  - *Camera (Behind):* scenery between the camera and the hero fades to glass and is no longer cut away; new
+    settings for turn speed and for inverting the stick (off by default).
+  - *Touch:* on a narrow phone held upright the stick ring reaches the full 140%; the buttons then stand in two
+    columns.
 
 Classes follow the usual hunter archetypes. Each has ten active skills with their own
 cooldowns, of which six are carried at a time (keys 1 to 6, or six touch buttons).
